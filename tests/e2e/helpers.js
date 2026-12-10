@@ -123,7 +123,38 @@ async function enableTotp(page) {
   return secret;
 }
 
+// Photos with metadata, to prove uploads lose it. A real JPEG (encoded by the browser) with an EXIF
+// segment whose Make tag holds `marker`; and a PNG with a tEXt chunk holding `marker`.
+async function jpegWithExif(page, marker) {
+  const b64 = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 16; c.height = 8;
+    const x = c.getContext('2d'); x.fillStyle = '#2a7'; x.fillRect(0, 0, 16, 8);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  });
+  const jpeg = Buffer.from(b64, 'base64');
+  const text = Buffer.from(marker + '\0', 'latin1');
+  const ifd = Buffer.alloc(18);
+  ifd.writeUInt16LE(1, 0);          // one entry
+  ifd.writeUInt16LE(0x010f, 2);     // tag: Make
+  ifd.writeUInt16LE(2, 4);          // type: ASCII
+  ifd.writeUInt32LE(text.length, 6);
+  ifd.writeUInt32LE(8 + 18, 10);    // value right after TIFF header + IFD
+  ifd.writeUInt32LE(0, 14);         // no next IFD
+  const tiff = Buffer.concat([Buffer.from([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]), ifd, text]);
+  const payload = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+  const head = Buffer.alloc(4); head.writeUInt16BE(0xffe1, 0); head.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), head, payload, jpeg.subarray(2)]);
+}
+function pngWithText(png, marker) {
+  const data = Buffer.from('Comment\0' + marker, 'latin1');
+  const type = Buffer.from('tEXt', 'latin1');
+  const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+  const crc = Buffer.alloc(4); crc.writeUInt32BE(require('zlib').crc32(Buffer.concat([type, data])) >>> 0);
+  const iend = png.length - 12;
+  return Buffer.concat([png.subarray(0, iend), len, type, data, crc, png.subarray(iend)]);
+}
+
 // The app's own alerts (Next.js also renders an empty role="alert" route announcer).
 const alertBox = (page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
-module.exports = { alertBox, userToken, storagePut, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp };
+module.exports = { alertBox, userToken, storagePut, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp, jpegWithExif, pngWithText };

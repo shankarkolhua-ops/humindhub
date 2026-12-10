@@ -139,6 +139,9 @@ users). Never point it at production. Test data accumulates; `npm run db:reset` 
   (no HTML/SVG). Message attachments and voice notes go to the private `chat` bucket under
   `<conversation>/<sender>/`; only members can read them, through signed links that expire after
   an hour (anyone holding a link can open it until then).
+- Photos (JPEG, PNG, WebP) are re-encoded in the browser before upload, which drops their metadata
+  (GPS position, capture time, device). GIFs, videos and documents are uploaded as they are — phone
+  videos can carry GPS in their metadata.
 - Security headers: CSP with a per-request nonce, `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy` (microphone for
   this site only; camera, geolocation, payment, USB off), `Cross-Origin-Opener-Policy`, HSTS on https.

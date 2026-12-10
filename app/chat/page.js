@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase, logEvent } from '../../lib/supabase';
+import { stripImageMetadata } from '../../lib/images';
 import { useAuth } from '../../lib/auth';
 import { ago, clean, fmtBytes } from '../../lib/config';
 import Avatar from '../../components/Avatar';
@@ -116,12 +117,14 @@ export default function Chat() {
     try {
       const row = { conversation_id: cur.id, user_id: user.id, body };
       if (file) {
-        const safe = file.name.replace(/[^\w.-]/g, '_').slice(-80) || 'file';
+        const up = await stripImageMetadata(file);   // photos lose GPS/device metadata before leaving the device
+        if (up.size > MAX_MB * 1024 * 1024) throw new Error(`Files must be under ${MAX_MB} MB.`);
+        const safe = up.name.replace(/[^\w.-]/g, '_').slice(-80) || 'file';
         path = `${cur.id}/${user.id}/${crypto.randomUUID()}-${safe}`;
-        const type = baseType(file.type) || 'application/octet-stream';
-        const { error: upErr } = await supabase.storage.from('chat').upload(path, file, { contentType: type });
+        const type = baseType(up.type) || 'application/octet-stream';
+        const { error: upErr } = await supabase.storage.from('chat').upload(path, up, { contentType: type });
         if (upErr) { logEvent('upload_failed', 'chat: ' + upErr.message); throw new Error(upErr.message); }
-        Object.assign(row, { attachment_path: path, attachment_type: type, attachment_name: file.name.slice(0, 200), attachment_size: file.size });
+        Object.assign(row, { attachment_path: path, attachment_type: type, attachment_name: up.name.slice(0, 200), attachment_size: up.size });
       }
       const { error } = await supabase.from('messages').insert(row);
       if (error) throw error;

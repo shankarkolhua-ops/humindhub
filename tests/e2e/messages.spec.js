@@ -1,5 +1,5 @@
 const { test, expect } = require('./fixtures');
-const { uid, createUser, login, sql, userToken } = require('./helpers');
+const { uid, createUser, login, sql, userToken, pngWithText } = require('./helpers');
 
 const API = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -41,14 +41,17 @@ test('direct messages: real-time text, image and voice note, readable only by th
   await expect(a.getByRole('log').getByText('Hi Alex!')).toBeVisible();
 
   // Image attachment: stored in the private bucket, shown to both members through a signed link.
-  await a.getByTestId('chat-file').setInputFiles({ name: 'diagram.png', mimeType: 'image/png', buffer: PNG });
+  const tagged = pngWithText(PNG, 'HHSECRET-PNG-TEXT');                  // a photo with embedded metadata
+  await a.getByTestId('chat-file').setInputFiles({ name: 'diagram.png', mimeType: 'image/png', buffer: tagged });
   await expect(a.getByText('📎 diagram.png')).toBeVisible();
   await a.getByRole('button', { name: 'Send' }).click();
   const imgB = b.getByRole('log').getByRole('img', { name: 'diagram.png' });
   await expect(imgB).toBeVisible();
   const signed = await imgB.getAttribute('src');
   expect(signed).toContain('/storage/v1/object/sign/chat/');
-  expect((await b.request.get(signed)).status()).toBe(200);
+  const file = await b.request.get(signed);
+  expect(file.status()).toBe(200);
+  expect((await file.body()).includes(Buffer.from('HHSECRET-PNG-TEXT'))).toBe(false); // metadata stripped before upload
   const path = sql(`select attachment_path from messages where conversation_id='${conv}' and attachment_type='image/png'`);
   expect(path.startsWith(`${conv}/${alex.id}/`)).toBe(true);
 

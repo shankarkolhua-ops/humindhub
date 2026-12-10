@@ -2,7 +2,7 @@
 // allow-list (database constraint + render-time check + CSP).
 const { test, expect } = require('./fixtures');
 const base = require('@playwright/test');
-const { uid, createUser, userToken, storagePut } = require('./helpers');
+const { uid, createUser, userToken, storagePut, login, sql, jpegWithExif } = require('./helpers');
 
 const API = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -108,4 +108,26 @@ test('media URLs: the database refuses scripts and foreign folders; the app rend
   const img = page.locator('img.av').first();
   await expect(img).toHaveAttribute('src', own);
   await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBe(1);
+});
+
+test('photos lose their metadata (EXIF: GPS, device) before they are uploaded', async ({ page }) => {
+  const u = await createUser({ username: 'exif_' + uid(), name: 'Exif Tester' });
+  await login(page, u);
+  const marker = 'HHSECRET-GPS-48.8584N-2.2945E';
+  const photo = await jpegWithExif(page, marker);
+  expect(photo.includes(Buffer.from(marker))).toBe(true); // the fixture really carries it
+
+  await page.goto('/settings');
+  await page.getByLabel('Profile photo').setInputFiles({ name: 'me.jpg', mimeType: 'image/jpeg', buffer: photo });
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+
+  const url = sql(`select avatar_url from profiles where id='${u.id}'`);
+  expect(url).toContain(`/storage/v1/object/public/media/${u.id}/avatar/`);
+  const stored = Buffer.from(await (await fetch(url)).arrayBuffer());
+  expect(stored.subarray(0, 2).toString('hex')).toBe('ffd8');            // still a JPEG
+  expect(stored.includes(Buffer.from(marker))).toBe(false);              // metadata gone
+  expect(stored.includes(Buffer.from('Exif\0\0', 'latin1'))).toBe(false); // no EXIF block at all
+  const img = page.locator('img.av').first();                           // and it still displays
+  await expect.poll(() => img.evaluate((el) => el.complete && el.naturalWidth)).toBe(16);
 });
