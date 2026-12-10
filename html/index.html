@@ -28,10 +28,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .hero{padding:28px 16px;text-align:center}.hero h2{font-size:28px;line-height:1.25}
 .auth{max-width:380px;margin:4vh auto;text-align:center}.auth .box{text-align:left}
-.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}
 .code{font-size:24px;letter-spacing:8px;text-align:center}
-.demo{background:var(--ac2);border:1px dashed var(--ac);border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
-.democode{display:block;text-align:center;font:700 28px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;color:var(--ac);margin-top:4px}
 .chk{display:flex;gap:6px;align-items:flex-start;margin:6px 0}.chk input{width:auto;margin:3px 0 0}
 .full{width:100%;margin-top:8px}.center{text-align:center}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
@@ -60,21 +57,17 @@ footer a{color:var(--mt)}
     <div class="box">
       <h2 id="authTitle">Log in</h2>
 
-      <!-- Step 1: email or phone -->
+      <!-- Step 1: your email -->
       <form id="startForm" novalidate>
-        <div class="tabs" role="tablist" aria-label="Get your code by">
-          <button type="button" role="tab" data-channel="email" class="pri" aria-selected="true">Email</button>
-          <button type="button" role="tab" data-channel="phone" aria-selected="false">Phone</button>
-        </div>
         <div data-only="up">
           <input name="name" placeholder="Full name" maxlength="40" autocomplete="name">
         </div>
-        <input name="to" id="toInput" type="email" placeholder="Email" maxlength="200" autocapitalize="none" autocomplete="email">
+        <input name="to" id="toInput" type="email" inputmode="email" placeholder="Your Gmail address" maxlength="200" autocapitalize="none" autocomplete="email">
         <label class="chk small" data-only="up">
           <input name="terms" type="checkbox"> <span>I am 13 or older (under 18: with a parent's permission) and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
         </label>
         <div class="err" data-msg="err" role="alert" hidden></div>
-        <button type="button" id="sendBtn" class="pri full">Send OTP</button>
+        <button type="button" id="sendBtn" class="pri full">Email me a code</button>
         <p class="small center" data-only="in">New here? <a href="#" data-go="up">Create an account</a></p>
         <p class="small center" data-only="up">Already have an account? <a href="#" data-go="in">Log in</a></p>
       </form>
@@ -82,15 +75,11 @@ footer a{color:var(--mt)}
       <!-- Step 2: enter the code -->
       <form id="codeForm" novalidate hidden>
         <p class="small" data-msg="info" role="status" hidden></p>
-        <div id="demoBox" class="demo" hidden>
-          <strong>Demo mode:</strong> this page has no server to send emails or SMS, so your code is shown here:
-          <span id="demoCode" class="democode"></span>
-        </div>
-        <input name="code" id="codeInput" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit OTP">
+        <input name="code" id="codeInput" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit code">
         <div class="err" data-msg="err" role="alert" hidden></div>
         <button type="button" id="verifyBtn" class="pri full">Verify and enter</button>
         <p class="small center">
-          <button type="button" id="resend" class="small">Resend OTP</button><br>
+          <button type="button" id="resend" class="small">Resend code</button><br>
           <a href="#" id="changeTarget">Use a different email</a>
         </p>
       </form>
@@ -121,17 +110,18 @@ footer a{color:var(--mt)}
 <footer>© HumindHub · <a href="index.html">Home</a> · <a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a> · <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com</a></footer>
 
 <script>
-// OTP login with no server.
-// Flow: enter email or phone -> "Send OTP" -> type the 6-digit code -> the web page opens.
-//
-// IMPORTANT: a web page on its own cannot send email or SMS, and a code made in the browser can be
-// read by anyone with developer tools. So this runs in DEMO MODE: the code is shown on screen.
-// To send real codes, connect a server (e.g. Supabase signInWithOtp/verifyOtp) and replace ONLY the
-// two functions in "DELIVERY" below. Nothing else in this page needs to change.
+// ====== SETUP: paste your Google Apps Script Web app URL here (see apps-script/README.md) ======
+const OTP_ENDPOINT = 'PASTE-YOUR-APPS-SCRIPT-WEB-APP-URL-HERE';
+// ===============================================================================================
+
+// Login by a one-time code sent to the user's email from the owner's Gmail.
+// The code is created, emailed, stored (hashed) and checked by the Google Apps Script service
+// (apps-script/Code.gs), never in this page. This page only stores who is logged in on this device.
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
+  $('#jsWarn').hidden = true;
 
   // ---------- safe storage: works even where the browser blocks saving (app previews, private mode) ----------
   function safeStore(getStore) {
@@ -144,59 +134,46 @@ footer a{color:var(--mt)}
       del: (k) => { try { if (store) store.removeItem(k); } catch (_e) { /* ignore */ } delete mem[k]; },
     };
   }
-  $('#jsWarn').hidden = true;
   const local = safeStore(() => window.localStorage);
   const session = safeStore(() => window.sessionStorage);
 
   const USERS_KEY = 'hh_users_v2', SESSION_KEY = 'hh_session_v2';
-  const CODE_TTL_MS = 5 * 60 * 1000, MAX_TRIES = 5, RESEND_SECONDS = 30;
+  const RESEND_SECONDS = 60, TIMEOUT_MS = 25000;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const state = { mode: 'in', channel: 'email', target: '', name: '', busy: false, wait: 0, timer: null, otp: null };
+  const configured = /^https:\/\/script\.google(usercontent)?\.com\//.test(OTP_ENDPOINT);
+  const state = { mode: 'in', target: '', name: '', busy: false, wait: 0, timer: null };
 
-  // ---------- DELIVERY (the only part to replace when a real server is connected) ----------
-  function randomCode() {
-    const c = window.crypto && crypto.getRandomValues;
-    const n = c ? crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 4294967296);
-    return String(n % 1000000).padStart(6, '0');
+  // ---------- talking to the OTP service ----------
+  // Sent as text/plain so the browser makes a "simple" request that Apps Script accepts.
+  async function api(body) {
+    if (!configured) return { ok: false, error: 'Email login is not switched on yet. The site owner needs to finish setup.' };
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null;
+    try {
+      const res = await fetch(OTP_ENDPOINT, {
+        method: 'POST', redirect: 'follow', credentials: 'omit',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined,
+      });
+      const data = await res.json();
+      return data && typeof data.ok === 'boolean' ? data : { ok: false, error: 'Unexpected reply from the server.' };
+    } catch (e) {
+      return { ok: false, error: e && e.name === 'AbortError' ? 'The server took too long. Please try again.' : 'Could not reach the server. Check your internet connection and try again.' };
+    } finally { if (t) clearTimeout(t); }
   }
-  async function deliverCode(channel, target) {
-    const code = randomCode();
-    state.otp = { channel, target, code, expires: Date.now() + CODE_TTL_MS, tries: 0 };
-    return { demoCode: code };
-  }
-  async function checkCode(channel, target, code) {
-    const o = state.otp;
-    if (!o || o.channel !== channel || o.target !== target) return { ok: false, error: 'Please send a new OTP.' };
-    if (Date.now() > o.expires) { state.otp = null; return { ok: false, error: 'This OTP has expired. Tap "Resend OTP".' }; }
-    if (o.tries >= MAX_TRIES) { state.otp = null; return { ok: false, error: 'Too many wrong tries. Tap "Resend OTP" for a new code.' }; }
-    o.tries += 1;
-    if (code !== o.code) return { ok: false, error: 'Wrong OTP. ' + (MAX_TRIES - o.tries) + ' tries left.' };
-    state.otp = null; // one use only
-    return { ok: true };
-  }
-  // ----------------------------------------------------------------------------------------------
 
   // ---------- accounts on this device ----------
   function loadUsers() { try { const u = JSON.parse(local.get(USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; } catch (_e) { return []; } }
   const saveUsers = (u) => local.set(USERS_KEY, JSON.stringify(u));
-  const findUser = (channel, target) => loadUsers().find((u) => u.channel === channel && u.target === target) || null;
+  const findUser = (email) => loadUsers().find((u) => u.channel === 'email' && u.target === email) || null;
   function getSession() {
-    try {
-      const s = JSON.parse(session.get(SESSION_KEY) || local.get(SESSION_KEY) || 'null');
-      return s ? findUser(s.channel, s.target) : null;
-    } catch (_e) { return null; }
+    try { const s = JSON.parse(session.get(SESSION_KEY) || 'null'); return s ? findUser(s.target) : null; } catch (_e) { return null; }
   }
-  function setSession(u) { session.set(SESSION_KEY, JSON.stringify({ channel: u.channel, target: u.target })); }
+  function setSession(u) { session.set(SESSION_KEY, JSON.stringify({ channel: 'email', target: u.target })); }
   function clearSession() { session.del(SESSION_KEY); local.del(SESSION_KEY); }
 
   // ---------- helpers ----------
-  function normalizePhone(raw) {
-    const s = String(raw || '').replace(/[\s().-]/g, '');
-    const e164 = s.startsWith('00') ? '+' + s.slice(2) : s;
-    return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
-  }
-  function mask(channel, v) {
-    if (channel === 'phone') return v.slice(0, 3) + ' •••• ' + v.slice(-3);
+  function mask(v) {
     const [u, d] = v.split('@');
     return (u.length <= 2 ? u[0] + '•' : u.slice(0, 2) + '•••') + '@' + d;
   }
@@ -233,93 +210,68 @@ footer a{color:var(--mt)}
   function setStep(step) {
     $('#startForm').hidden = step !== 'start';
     $('#codeForm').hidden = step !== 'code';
-    $('#authTitle').textContent = step === 'code' ? 'Enter your OTP' : state.mode === 'in' ? 'Log in' : 'Create your account';
+    $('#authTitle').textContent = step === 'code' ? 'Check your email' : state.mode === 'in' ? 'Log in' : 'Create your account';
     if (step === 'code') { $('#codeInput').value = ''; setTimeout(() => $('#codeInput').focus(), 0); }
   }
-  function setMode(mode, channel) {
-    state.mode = mode; if (channel) state.channel = channel;
+  function setMode(mode) {
+    state.mode = mode;
     $('#startForm').reset(); say('', '');
     $$('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== mode; });
-    $$('[data-channel]').forEach((b) => {
-      const on = b.dataset.channel === state.channel;
-      b.classList.toggle('pri', on); b.setAttribute('aria-selected', String(on));
-    });
-    const to = $('#toInput');
-    if (state.channel === 'email') { to.type = 'email'; to.placeholder = 'Email'; to.autocomplete = 'email'; to.inputMode = 'email'; }
-    else { to.type = 'tel'; to.placeholder = 'Phone with country code, e.g. +91 98765 43210'; to.autocomplete = 'tel'; to.inputMode = 'tel'; }
-    $('#changeTarget').textContent = 'Use a different ' + (state.channel === 'email' ? 'email' : 'number');
     setStep('start');
   }
-  function setBusy(b) {
+  function setBusy(b, label) {
     state.busy = b;
     $('#sendBtn').disabled = b; $('#verifyBtn').disabled = b;
-    $('#sendBtn').textContent = b ? 'Please wait…' : 'Send OTP';
-    $('#verifyBtn').textContent = b ? 'Checking…' : 'Verify and enter';
+    $('#sendBtn').textContent = b && label ? label : 'Email me a code';
+    $('#verifyBtn').textContent = b && label ? label : 'Verify and enter';
     updateResend();
   }
   function updateResend() {
     const r = $('#resend');
     r.disabled = state.wait > 0 || state.busy;
-    r.textContent = state.wait > 0 ? 'Resend OTP in ' + state.wait + 's' : 'Resend OTP';
+    r.textContent = state.wait > 0 ? 'Resend code in ' + state.wait + 's' : 'Resend code';
   }
-  function startCooldown() {
-    clearInterval(state.timer); state.wait = RESEND_SECONDS; updateResend();
+  function startCooldown(seconds) {
+    clearInterval(state.timer); state.wait = seconds || RESEND_SECONDS; updateResend();
     state.timer = setInterval(() => { state.wait -= 1; updateResend(); if (state.wait <= 0) clearInterval(state.timer); }, 1000);
   }
 
-  async function send() {
-    const r = await deliverCode(state.channel, state.target);
-    $('#demoBox').hidden = !r.demoCode;
-    $('#demoCode').textContent = r.demoCode || '';
-    startCooldown();
-  }
-
-  // ---------- events ----------
-  document.addEventListener('click', (e) => {
-    const go = e.target.closest('[data-go]');
-    if (go) { e.preventDefault(); setMode(go.dataset.go); return; }
-    const ch = e.target.closest('[data-channel]');
-    if (ch) { e.preventDefault(); setMode(state.mode, ch.dataset.channel); }
-  });
-  $('#changeTarget').onclick = (e) => { e.preventDefault(); state.otp = null; setMode(state.mode); };
-  $('#logout').onclick = () => { clearSession(); showLogin(); };
-
+  // ---------- actions ----------
   async function onSend() {
     if (state.busy) return;
     const f = $('#startForm');
-    const raw = (f.to.value || '').trim();
-    const target = state.channel === 'email' ? raw.toLowerCase() : normalizePhone(raw);
-    if (state.channel === 'email' && !EMAIL_RE.test(target)) return showErr('Enter a valid email address.');
-    if (state.channel === 'phone' && !target) return showErr('Enter your number with country code, e.g. +91 98765 43210.');
-    const existing = findUser(state.channel, target);
-    if (state.mode === 'in' && !existing) return showErr('No account found for this ' + (state.channel === 'email' ? 'email' : 'number') + ' on this device. Tap "Create an account".');
+    const email = (f.to.value || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return showErr('Enter a valid email address.');
+    const existing = findUser(email);
+    if (state.mode === 'in' && !existing) return showErr('No account found for this email on this device. Tap "Create an account".');
     if (state.mode === 'up') {
-      if (existing) return showErr('An account already exists for this ' + (state.channel === 'email' ? 'email' : 'number') + '. Tap "Log in".');
+      if (existing) return showErr('An account already exists for this email. Tap "Log in".');
       const name = (f.name.value || '').trim();
       if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
       if (!f.terms.checked) return showErr('Please tick the box to accept the Terms of Use and Privacy Policy.');
       state.name = name;
     }
-    state.target = target;
-    setBusy(true);
+    setBusy(true, 'Sending…');
     try {
-      await send();
-      setStep('code');
-      say('info', ($('#demoBox').hidden ? 'OTP sent to ' : 'OTP created for ') + mask(state.channel, target) + '. It expires in 5 minutes.');
+      const r = await api({ action: 'send', email });
+      if (!r.ok) { if (r.retryAfter) startCooldown(r.retryAfter); return showErr(r.error || 'Could not send the code.'); }
+      state.target = email;
+      setStep('code'); startCooldown();
+      say('info', 'We emailed a 6-digit code to ' + mask(email) + '. It expires in 10 minutes. Check your Spam folder if you do not see it.');
     } finally { setBusy(false); }
   }
 
   async function onVerify() {
     if (state.busy) return;
     const code = ($('#codeInput').value || '').replace(/\D/g, '');
-    if (code.length !== 6) return showErr('Enter the 6-digit OTP.');
-    setBusy(true);
+    if (code.length !== 6) return showErr('Enter the 6-digit code from your email.');
+    setBusy(true, 'Checking…');
     try {
-      const r = await checkCode(state.channel, state.target, code);
-      if (!r.ok) return showErr(r.error);
-      let user = findUser(state.channel, state.target);
+      const r = await api({ action: 'verify', email: state.target, code });
+      if (!r.ok) return showErr(r.error || 'That code did not work.');
+      let user = findUser(state.target);
       if (!user) {
-        user = { channel: state.channel, target: state.target, name: state.name, created: new Date().toISOString() };
+        user = { channel: 'email', target: state.target, name: state.name, created: new Date().toISOString() };
         const users = loadUsers(); users.push(user); saveUsers(users);
       }
       setSession(user);
@@ -327,10 +279,28 @@ footer a{color:var(--mt)}
     } finally { setBusy(false); }
   }
 
+  async function onResend() {
+    if (state.wait > 0 || state.busy) return;
+    setBusy(true);
+    try {
+      const r = await api({ action: 'send', email: state.target });
+      if (!r.ok) { if (r.retryAfter) startCooldown(r.retryAfter); return showErr(r.error || 'Could not send the code.'); }
+      startCooldown(); say('info', 'A new code is on its way to ' + mask(state.target) + '. Only the newest code works.');
+    } finally { setBusy(false); }
+  }
+
+  // ---------- events ----------
   // Buttons run on click and Enter, never by form submission: some app previews and file viewers
   // block form submission, which made the buttons do nothing.
+  document.addEventListener('click', (e) => {
+    const go = e.target.closest('[data-go]');
+    if (go) { e.preventDefault(); setMode(go.dataset.go); }
+  });
   $('#sendBtn').onclick = onSend;
   $('#verifyBtn').onclick = onVerify;
+  $('#resend').onclick = onResend;
+  $('#changeTarget').onclick = (e) => { e.preventDefault(); setMode(state.mode); };
+  $('#logout').onclick = () => { clearSession(); showLogin(); };
   $('#startForm').addEventListener('submit', function (e) { e.preventDefault(); onSend(); });
   $('#codeForm').addEventListener('submit', function (e) { e.preventDefault(); onVerify(); });
   $('#startForm').addEventListener('keydown', function (e) {
@@ -339,12 +309,6 @@ footer a{color:var(--mt)}
   $('#codeForm').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); onVerify(); }
   });
-
-  $('#resend').onclick = async () => {
-    if (state.wait > 0 || state.busy) return;
-    setBusy(true);
-    try { await send(); say('info', 'A new OTP has been sent. Only the newest one works.'); } finally { setBusy(false); }
-  };
 
   // ---------- start ----------
   const u = getSession();

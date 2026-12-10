@@ -28,14 +28,12 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .hero{padding:28px 16px;text-align:center}.hero h2{font-size:28px;line-height:1.25}
 .auth{max-width:380px;margin:4vh auto;text-align:center}.auth .box{text-align:left}
-.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}
 .code{font-size:24px;letter-spacing:8px;text-align:center}
-.demo{background:var(--ac2);border:1px dashed var(--ac);border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
-.democode{display:block;text-align:center;font:700 28px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;color:var(--ac);margin-top:4px}
 .chk{display:flex;gap:6px;align-items:flex-start;margin:6px 0}.chk input{width:auto;margin:3px 0 0}
 .full{width:100%;margin-top:8px}.center{text-align:center}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
 [hidden]{display:none!important}
+footer a{color:var(--mt)}
 .doc{max-width:760px;margin:auto}
 .doc h1{font-size:30px;margin:8px 0 2px}.doc h2{font-size:20px;margin:26px 0 6px}
 .doc p,.doc li{line-height:1.65}.doc ul{padding-left:22px;margin:6px 0}.doc li{margin:4px 0}
@@ -60,8 +58,8 @@ footer a{color:var(--mt)}
 <h1>Privacy Policy</h1>
 <p class="meta">Effective 10 December 2026 · Also read our <a href="terms.html">Terms of Use</a></p>
 
-<div class="note">In short: in the current version of HumindHub, everything you enter stays in your own browser on
-your own device. We do not receive it, we do not use cookies, ads or tracking, and we do not sell or share your data.</div>
+<div class="note">In short: your name stays in your own browser. Your email address is used only to email you a login
+code, through HumindHub's Google account. We do not use cookies, ads or tracking, and we do not sell your data.</div>
 
 <ul class="toc">
   <li><a href="#p1">Who we are</a></li>
@@ -88,7 +86,8 @@ Contact: <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com<
 <table>
   <tr><th>Information</th><th>When</th><th>Why</th></tr>
   <tr><td>Your name</td><td>When you create an account</td><td>To greet you and show who you are</td></tr>
-  <tr><td>Your email address or phone number</td><td>When you create an account or log in</td><td>To identify your account and create your login code</td></tr>
+  <tr><td>Your email address</td><td>When you create an account or log in</td><td>To identify your account and email you a login code</td></tr>
+  <tr><td>Your login code (stored only in scrambled form)</td><td>When you ask for a code</td><td>To check the code you type</td></tr>
   <tr><td>The date your account was created</td><td>When you create an account</td><td>To keep your account record</td></tr>
   <tr><td>Whether you are logged in</td><td>When you log in</td><td>So you stay logged in while the tab is open</td></tr>
   <tr><td>Light or dark mode choice</td><td>When you press the theme button</td><td>To remember how you like the page to look</td></tr>
@@ -96,29 +95,43 @@ Contact: <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com<
 <p>We do not ask for your password, address, exact location, date of birth, government ID or payment details.</p>
 
 <h2 id="p3">3. Where it is stored</h2>
-<p>In the current version, all of the information above is saved <strong>only in your web browser on your device</strong>
-(using the browser's local storage and session storage). It is not sent to HumindHub or to anyone else, and
-we cannot see it.</p>
-<p>Anyone who can use your browser on that device may be able to see it, so log out when you finish on a shared device.</p>
+<ul>
+  <li><strong>On your device:</strong> your name, email address, account date, login status and theme choice are saved in
+      your web browser (local storage and session storage). They are not sent to us.</li>
+  <li><strong>On HumindHub's login service:</strong> when you ask for a code, your email address is sent to a small login
+      service that HumindHub runs on Google Apps Script, in HumindHub's own Google account. It sends the email from
+      HumindHub's Gmail address. The service keeps only a scrambled (hashed) form of your code and of your email address,
+      for at most 10 minutes for the code and 1 hour for the limit on how many codes you can request.</li>
+  <li><strong>In Gmail:</strong> a copy of each login email stays in the "Sent" folder of HumindHub's Gmail account,
+      as with any email. We do not use it for anything else.</li>
+</ul>
+<p>Anyone who can use your browser on your device may be able to see what is saved there, so log out when you finish
+on a shared device.</p>
 
 <h2 id="p4">4. Login codes (OTP)</h2>
-<p>When you log in, a random 6-digit code is created in your browser. In this preview it is shown on screen
-instead of being sent by email or SMS. Each code works once, expires after 5 minutes and stops working after
-5 wrong tries. Codes are never stored after use.</p>
+<p>When you log in, our login service creates a random 6-digit code and emails it to you. Each code works once,
+expires after 10 minutes and stops working after 5 wrong tries. You can request at most one code a minute and five
+an hour. Codes are deleted as soon as they are used or expire.</p>
 
 <h2 id="p5">5. What we do not do</h2>
 <ul>
   <li>We do not use cookies, advertising, analytics or tracking tools.</li>
-  <li>We do not sell, rent or share your information with anyone.</li>
-  <li>This page does not load anything from other websites, so no other company learns that you visited.</li>
+  <li>We do not sell or rent your information, and we do not share it with anyone except as described here.</li>
+  <li>The page contacts only our login service, and only when you ask for or enter a code. It loads nothing else
+      from other websites.</li>
 </ul>
 
-<h2 id="p6">6. Why we use your information</h2>
-<p>Only to let you create an account, log in, and see the HumindHub pages. We rely on your consent, which you give
+<h2 id="p6">6. Why we use your information and who processes it</h2>
+<p>Only to let you create an account, log in, and see the HumindHub pages. Google provides the service that runs our
+login service and sends the emails, and processes your email address for that purpose under
+<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>. Google's
+servers may be outside India. We rely on your consent, which you give
 by ticking the box when you create an account. You can withdraw it at any time by deleting your data (see section 8).</p>
 
 <h2 id="p7">7. How long we keep it</h2>
-<p>Your information stays in your browser until you delete it. Your login ends when you log out or close the tab.</p>
+<p>Information in your browser stays until you delete it. Your login ends when you log out or close the tab. Our
+login service deletes your scrambled code within 10 minutes and its request counter within 1 hour. Copies of login emails in
+HumindHub's Gmail "Sent" folder are moved to the Bin after 30 days, and Gmail deletes them permanently 30 days later.</p>
 
 <h2 id="p8">8. How to delete it</h2>
 <ul>
@@ -127,13 +140,14 @@ by ticking the box when you create an account. You can withdraw it at any time b
       (for example, in Chrome: Settings → Privacy and security → Delete browsing data → Cookies and other site data,
       or Site settings → this site → Delete data).</li>
 </ul>
-<p>Because we never receive your information, we cannot delete it for you, and it cannot be recovered once deleted.</p>
+<p>Information in your browser can only be deleted by you, and it cannot be recovered once deleted. To ask us to delete
+login emails sent to you, write to <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com</a>.</p>
 
 <h2 id="p9">9. Your rights</h2>
 <p>Under India's Digital Personal Data Protection Act, 2023 and similar laws, you have the right to know what
 personal data is processed about you, to correct it, to have it erased, to withdraw consent, to nominate someone
-to act for you, and to complain about how it is handled. In this version you control all of it directly in your
-browser. For any question, write to <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com</a>. If you are not satisfied with our answer,
+to act for you, and to complain about how it is handled. Most of your information is in your own
+browser, and you can ask us about anything our login service handles. For any question, write to <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com</a>. If you are not satisfied with our answer,
 you may complain to the Data Protection Board of India.</p>
 
 <h2 id="p10">10. Children</h2>
@@ -141,14 +155,15 @@ you may complain to the Data Protection Board of India.</p>
 create an account. If you are a parent and believe your child is using HumindHub without your permission, contact us.</p>
 
 <h2 id="p11">11. Security</h2>
-<p>Login codes are random, single-use and short-lived, and messages on the page are shown as plain text so that
-nothing anyone types can run as code. However, in this preview the code is shown on screen and accounts live in
-the browser, so do not use this version to store anything private or important.</p>
+<p>Login codes are random, single-use, short-lived and limited to 5 tries. They are created and checked on our login
+service, never inside the web page, and are stored only in scrambled form. Messages on the page are shown as plain text
+so that nothing anyone types can run as code. Accounts live in the browser, so do not use this version to store
+anything private or important.</p>
 
 <h2 id="p12">12. Changes to this policy</h2>
-<p>When HumindHub adds online accounts, real email or SMS codes, posts or chat, more information will be handled and
+<p>When HumindHub adds online accounts, posts or chat, more information will be handled and
 some of it will be stored on our servers and by service providers. <strong>We will update this policy, and ask for
-your agreement where required, before any of your information leaves your device.</strong> The "Effective" date above
+your agreement where required, before we collect anything new.</strong> The "Effective" date above
 shows when this policy last changed.</p>
 
 <h2 id="p13">13. Contact and grievances</h2>

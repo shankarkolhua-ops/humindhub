@@ -8,6 +8,11 @@ Passwordless login with a one-time code by email or SMS (plus Google), return to
 uploads, likes, comments, bookmarks · private 1-to-1 chat and group rooms with real-time delivery · search ·
 reports and admin moderation · support tickets · light/dark mode · database-level rate limits.
 
+## Standalone page (`html/`)
+`html/index.html` is a single-file version of the home page with email-code login sent from your Gmail
+(no Supabase). Setup: [`apps-script/README.md`](apps-script/README.md). Terms and privacy: `html/terms.html`,
+`html/privacy.html`.
+
 ## 1. Create the backend (10 minutes)
 1. Create a free project at https://supabase.com
 2. Open **SQL Editor**, paste all of `supabase/schema.sql`, click **Run**.
