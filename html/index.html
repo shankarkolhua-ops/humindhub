@@ -28,8 +28,10 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .hero{padding:28px 16px;text-align:center}.hero h2{font-size:28px;line-height:1.25}
 .auth{max-width:380px;margin:4vh auto;text-align:center}.auth .box{text-align:left}
-.pw{position:relative}.pw input{padding-right:64px}
-.pw button{position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:2px 8px;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}
+.code{font-size:24px;letter-spacing:8px;text-align:center}
+.demo{background:var(--ac2);border:1px dashed var(--ac);border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
+.democode{display:block;text-align:center;font:700 28px/1.3 ui-monospace,Menlo,Consolas,monospace;letter-spacing:6px;color:var(--ac);margin-top:4px}
 .chk{display:flex;gap:6px;align-items:flex-start;margin:6px 0}.chk input{width:auto;margin:3px 0 0}
 .full{width:100%;margin-top:8px}.center{text-align:center}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
@@ -54,35 +56,41 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
     <h1>🌿 HumindHub</h1>
     <div class="box">
       <h2 id="authTitle">Log in</h2>
-      <form id="authForm" novalidate>
+
+      <!-- Step 1: email or phone -->
+      <form id="startForm" novalidate>
+        <div class="tabs" role="tablist" aria-label="Get your code by">
+          <button type="button" role="tab" data-channel="email" class="pri" aria-selected="true">Email</button>
+          <button type="button" role="tab" data-channel="phone" aria-selected="false">Phone</button>
+        </div>
         <div data-only="up">
           <input name="name" placeholder="Full name" maxlength="40" autocomplete="name">
-          <input name="username" placeholder="Username (letters, numbers, _)" maxlength="20" autocapitalize="none" autocomplete="username">
-          <input name="email" type="email" placeholder="Email" maxlength="200" autocapitalize="none" autocomplete="email">
         </div>
-        <div data-only="in">
-          <input name="id" placeholder="Email or username" maxlength="200" autocapitalize="none" autocomplete="username">
-        </div>
-        <div class="pw">
-          <input name="password" type="password" placeholder="Password (8+ characters)" maxlength="128" autocomplete="current-password">
-          <button type="button" id="togglePw" aria-label="Show password">Show</button>
-        </div>
-        <div data-only="up">
-          <input name="password2" type="password" placeholder="Repeat password" maxlength="128" autocomplete="new-password">
-        </div>
-        <label class="chk small" data-only="in">
-          <input name="remember" type="checkbox"> <span>Keep me logged in on this device</span>
-        </label>
+        <input name="to" id="toInput" type="email" placeholder="Email" maxlength="200" autocapitalize="none" autocomplete="email">
         <label class="chk small" data-only="up">
           <input name="terms" type="checkbox"> <span>I agree to the community rules, privacy policy and terms.</span>
         </label>
-        <div id="err" class="err" role="alert" hidden></div>
-        <div id="info" class="small" role="status" hidden></div>
-        <button id="submit" class="pri full">Log in</button>
+        <div class="err" data-msg="err" role="alert" hidden></div>
+        <button type="submit" id="sendBtn" class="pri full">Send OTP</button>
+        <p class="small center" data-only="in">New here? <a href="#" data-go="up">Create an account</a></p>
+        <p class="small center" data-only="up">Already have an account? <a href="#" data-go="in">Log in</a></p>
       </form>
-      <p class="small center" data-only="in">New here? <a href="#" data-go="up">Create an account</a></p>
-      <p class="small center" data-only="up">Already have an account? <a href="#" data-go="in">Log in</a></p>
-      <p class="small center">Your account is saved only in this browser on this device.</p>
+
+      <!-- Step 2: enter the code -->
+      <form id="codeForm" novalidate hidden>
+        <p class="small" data-msg="info" role="status" hidden></p>
+        <div id="demoBox" class="demo" hidden>
+          <strong>Demo mode:</strong> this page has no server to send emails or SMS, so your code is shown here:
+          <span id="demoCode" class="democode"></span>
+        </div>
+        <input name="code" id="codeInput" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit OTP">
+        <div class="err" data-msg="err" role="alert" hidden></div>
+        <button type="submit" id="verifyBtn" class="pri full">Verify and enter</button>
+        <p class="small center">
+          <button type="button" id="resend" class="small">Resend OTP</button><br>
+          <a href="#" id="changeTarget">Use a different email</a>
+        </p>
+      </form>
     </div>
   </section>
 
@@ -110,71 +118,103 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 <footer>© HumindHub · supporthumindhub@gmail.com</footer>
 
 <script>
-// Login without any server: accounts are stored in this browser (localStorage) on this device.
-// Passwords are never stored: only a salted PBKDF2-SHA256 hash (210,000 rounds, Web Crypto API).
-// Note: with no server, this keeps casual visitors out of the page on a shared device. It is NOT
-// protection for secret content: anyone can read a page's HTML source.
+// OTP login with no server.
+// Flow: enter email or phone -> "Send OTP" -> type the 6-digit code -> the web page opens.
+//
+// IMPORTANT: a web page on its own cannot send email or SMS, and a code made in the browser can be
+// read by anyone with developer tools. So this runs in DEMO MODE: the code is shown on screen.
+// To send real codes, connect a server (e.g. Supabase signInWithOtp/verifyOtp) and replace ONLY the
+// two functions in "DELIVERY" below. Nothing else in this page needs to change.
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
-  const USERS_KEY = 'hh_users_v1';
-  const SESSION_KEY = 'hh_session_v1';
-  const ITERATIONS = 210000;
-  const MAX_FAILS = 5, LOCK_SECONDS = 30;
+
+  // ---------- safe storage: works even where the browser blocks saving (app previews, private mode) ----------
+  function safeStore(getStore) {
+    const mem = {};
+    let store = null;
+    try { store = getStore(); const k = '__hh_test'; store.setItem(k, '1'); store.removeItem(k); } catch { store = null; }
+    return {
+      get: (k) => { try { return store ? store.getItem(k) : (k in mem ? mem[k] : null); } catch { return k in mem ? mem[k] : null; } },
+      set: (k, v) => { try { if (store) return store.setItem(k, v); } catch { /* fall through */ } mem[k] = String(v); },
+      del: (k) => { try { if (store) store.removeItem(k); } catch { /* ignore */ } delete mem[k]; },
+    };
+  }
+  const local = safeStore(() => window.localStorage);
+  const session = safeStore(() => window.sessionStorage);
+
+  const USERS_KEY = 'hh_users_v2', SESSION_KEY = 'hh_session_v2';
+  const CODE_TTL_MS = 5 * 60 * 1000, MAX_TRIES = 5, RESEND_SECONDS = 30;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  const form = $('#authForm');
-  let mode = 'in', busy = false, fails = 0, lockedUntil = 0;
+  const state = { mode: 'in', channel: 'email', target: '', name: '', busy: false, wait: 0, timer: null, otp: null };
 
-  // ---------- storage ----------
-  function loadUsers() {
-    try { const u = JSON.parse(localStorage.getItem(USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; }
-    catch { return []; }
+  // ---------- DELIVERY (the only part to replace when a real server is connected) ----------
+  function randomCode() {
+    const c = window.crypto && crypto.getRandomValues;
+    const n = c ? crypto.getRandomValues(new Uint32Array(1))[0] : Math.floor(Math.random() * 4294967296);
+    return String(n % 1000000).padStart(6, '0');
   }
-  const saveUsers = (users) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
-  const findUser = (id) => {
-    const k = String(id || '').trim().toLowerCase();
-    return loadUsers().find((u) => u.email === k || u.username === k) || null;
-  };
+  async function deliverCode(channel, target) {
+    const code = randomCode();
+    state.otp = { channel, target, code, expires: Date.now() + CODE_TTL_MS, tries: 0 };
+    return { demoCode: code };
+  }
+  async function checkCode(channel, target, code) {
+    const o = state.otp;
+    if (!o || o.channel !== channel || o.target !== target) return { ok: false, error: 'Please send a new OTP.' };
+    if (Date.now() > o.expires) { state.otp = null; return { ok: false, error: 'This OTP has expired. Tap "Resend OTP".' }; }
+    if (o.tries >= MAX_TRIES) { state.otp = null; return { ok: false, error: 'Too many wrong tries. Tap "Resend OTP" for a new code.' }; }
+    o.tries += 1;
+    if (code !== o.code) return { ok: false, error: 'Wrong OTP. ' + (MAX_TRIES - o.tries) + ' tries left.' };
+    state.otp = null; // one use only
+    return { ok: true };
+  }
+  // ----------------------------------------------------------------------------------------------
 
-  // ---------- password hashing ----------
-  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
-  const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  async function hashPassword(password, saltBytes) {
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-    return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: ITERATIONS }, key, 256));
-  }
-  function sameText(a, b) { // compare without stopping at the first difference
-    if (a.length !== b.length) return false;
-    let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
-    return d === 0;
-  }
-
-  // ---------- session ----------
+  // ---------- accounts on this device ----------
+  function loadUsers() { try { const u = JSON.parse(local.get(USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; } catch { return []; } }
+  const saveUsers = (u) => local.set(USERS_KEY, JSON.stringify(u));
+  const findUser = (channel, target) => loadUsers().find((u) => u.channel === channel && u.target === target) || null;
   function getSession() {
-    const raw = sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY);
-    try { const s = JSON.parse(raw); return s && findUser(s.username) ? s : null; } catch { return null; }
+    try {
+      const s = JSON.parse(session.get(SESSION_KEY) || local.get(SESSION_KEY) || 'null');
+      return s ? findUser(s.channel, s.target) : null;
+    } catch { return null; }
   }
-  function setSession(user, remember) {
-    const s = JSON.stringify({ username: user.username });
-    sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(SESSION_KEY);
-    (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, s);
+  function setSession(u) { session.set(SESSION_KEY, JSON.stringify({ channel: u.channel, target: u.target })); }
+  function clearSession() { session.del(SESSION_KEY); local.del(SESSION_KEY); }
+
+  // ---------- helpers ----------
+  function normalizePhone(raw) {
+    const s = String(raw || '').replace(/[\s().-]/g, '');
+    const e164 = s.startsWith('00') ? '+' + s.slice(2) : s;
+    return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
   }
-  function clearSession() { sessionStorage.removeItem(SESSION_KEY); localStorage.removeItem(SESSION_KEY); }
+  function mask(channel, v) {
+    if (channel === 'phone') return v.slice(0, 3) + ' •••• ' + v.slice(-3);
+    const [u, d] = v.split('@');
+    return (u.length <= 2 ? u[0] + '•' : u.slice(0, 2) + '•••') + '@' + d;
+  }
+  // Messages use textContent only: never inject HTML.
+  function say(kind, text) {
+    $$('[data-msg]').forEach((el) => {
+      const on = el.dataset.msg === kind && !!text && !el.parentElement.closest('[hidden]');
+      el.textContent = on ? text : ''; el.hidden = !on;
+    });
+  }
+  const showErr = (t) => say('err', t);
 
   // ---------- theme ----------
   function setTheme(d) { document.documentElement.dataset.theme = d ? 'dark' : 'light'; $('#theme').textContent = d ? '☀' : '☾'; }
-  const savedTheme = localStorage.getItem('theme');
-  setTheme(savedTheme ? savedTheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
-  $('#theme').onclick = () => { const d = document.documentElement.dataset.theme !== 'dark'; setTheme(d); localStorage.setItem('theme', d ? 'dark' : 'light'); };
-
-  // ---------- messages (textContent only: never inject HTML) ----------
-  function msg(el, text) { el.textContent = text || ''; el.hidden = !text; }
-  const showErr = (t) => { msg($('#info'), ''); msg($('#err'), t); };
-  const showInfo = (t) => { msg($('#err'), ''); msg($('#info'), t); };
+  const savedTheme = local.get('theme');
+  let prefersDark = false; try { prefersDark = matchMedia('(prefers-color-scheme: dark)').matches; } catch { /* old browser */ }
+  setTheme(savedTheme ? savedTheme === 'dark' : prefersDark);
+  $('#theme').onclick = () => { const d = document.documentElement.dataset.theme !== 'dark'; setTheme(d); local.set('theme', d ? 'dark' : 'light'); };
 
   // ---------- views ----------
   function enterSite(user) {
+    clearInterval(state.timer);
     $('#view-auth').hidden = true; $('#view-home').hidden = false;
     $('#logout').hidden = false; $('#who').hidden = false;
     $('#welcomeName').textContent = user.name;
@@ -186,84 +226,114 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
     $('#logout').hidden = true; $('#who').hidden = true;
     setMode(loadUsers().length ? 'in' : 'up');
   }
-  function setMode(m) {
-    mode = m; form.reset(); msg($('#err'), ''); msg($('#info'), '');
-    $$('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== m; });
-    form.password.type = form.password2.type = 'password'; $('#togglePw').textContent = 'Show';
-    form.password.autocomplete = m === 'in' ? 'current-password' : 'new-password';
-    $('#authTitle').textContent = m === 'in' ? 'Log in' : 'Create your account';
-    setBusy(false);
+  function setStep(step) {
+    $('#startForm').hidden = step !== 'start';
+    $('#codeForm').hidden = step !== 'code';
+    $('#authTitle').textContent = step === 'code' ? 'Enter your OTP' : state.mode === 'in' ? 'Log in' : 'Create your account';
+    if (step === 'code') { $('#codeInput').value = ''; setTimeout(() => $('#codeInput').focus(), 0); }
+  }
+  function setMode(mode, channel) {
+    state.mode = mode; if (channel) state.channel = channel;
+    $('#startForm').reset(); say('', '');
+    $$('[data-only]').forEach((el) => { el.hidden = el.dataset.only !== mode; });
+    $$('[data-channel]').forEach((b) => {
+      const on = b.dataset.channel === state.channel;
+      b.classList.toggle('pri', on); b.setAttribute('aria-selected', String(on));
+    });
+    const to = $('#toInput');
+    if (state.channel === 'email') { to.type = 'email'; to.placeholder = 'Email'; to.autocomplete = 'email'; to.inputMode = 'email'; }
+    else { to.type = 'tel'; to.placeholder = 'Phone with country code, e.g. +91 98765 43210'; to.autocomplete = 'tel'; to.inputMode = 'tel'; }
+    $('#changeTarget').textContent = 'Use a different ' + (state.channel === 'email' ? 'email' : 'number');
+    setStep('start');
   }
   function setBusy(b) {
-    busy = b; $('#submit').disabled = b;
-    $('#submit').textContent = b ? 'Please wait…' : mode === 'in' ? 'Log in' : 'Create account';
+    state.busy = b;
+    $('#sendBtn').disabled = b; $('#verifyBtn').disabled = b;
+    $('#sendBtn').textContent = b ? 'Please wait…' : 'Send OTP';
+    $('#verifyBtn').textContent = b ? 'Checking…' : 'Verify and enter';
+    updateResend();
+  }
+  function updateResend() {
+    const r = $('#resend');
+    r.disabled = state.wait > 0 || state.busy;
+    r.textContent = state.wait > 0 ? 'Resend OTP in ' + state.wait + 's' : 'Resend OTP';
+  }
+  function startCooldown() {
+    clearInterval(state.timer); state.wait = RESEND_SECONDS; updateResend();
+    state.timer = setInterval(() => { state.wait -= 1; updateResend(); if (state.wait <= 0) clearInterval(state.timer); }, 1000);
   }
 
+  async function send() {
+    const r = await deliverCode(state.channel, state.target);
+    $('#demoBox').hidden = !r.demoCode;
+    $('#demoCode').textContent = r.demoCode || '';
+    startCooldown();
+  }
+
+  // ---------- events ----------
   document.addEventListener('click', (e) => {
     const go = e.target.closest('[data-go]');
-    if (go) { e.preventDefault(); setMode(go.dataset.go); }
+    if (go) { e.preventDefault(); setMode(go.dataset.go); return; }
+    const ch = e.target.closest('[data-channel]');
+    if (ch) { e.preventDefault(); setMode(state.mode, ch.dataset.channel); }
   });
-  $('#togglePw').onclick = () => {
-    const show = form.password.type === 'password';
-    form.password.type = form.password2.type = show ? 'text' : 'password';
-    $('#togglePw').textContent = show ? 'Hide' : 'Show';
-    $('#togglePw').setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-  };
+  $('#changeTarget').onclick = (e) => { e.preventDefault(); state.otp = null; setMode(state.mode); };
   $('#logout').onclick = () => { clearSession(); showLogin(); };
 
-  // ---------- submit ----------
-  form.addEventListener('submit', async (e) => {
+  $('#startForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (busy) return;
-    if (!window.crypto || !crypto.subtle) return showErr('This browser cannot log in securely here. Open the page over https:// or in an up-to-date browser.');
-    const password = form.password.value;
-    if (password.length < 8) return showErr('Password must be at least 8 characters.');
-
-    if (mode === 'in') {
-      const wait = Math.ceil((lockedUntil - Date.now()) / 1000);
-      if (wait > 0) return showErr('Too many wrong attempts. Try again in ' + wait + ' seconds.');
-      setBusy(true);
-      try {
-        const user = findUser(form.id.value);
-        // Hash even when the user does not exist, so both cases take the same time.
-        const hash = await hashPassword(password, user ? unb64(user.salt) : crypto.getRandomValues(new Uint8Array(16)));
-        if (!user || !sameText(hash, user.hash)) {
-          fails += 1;
-          if (fails >= MAX_FAILS) { fails = 0; lockedUntil = Date.now() + LOCK_SECONDS * 1000; }
-          return showErr('Wrong email/username or password.');
-        }
-        fails = 0;
-        setSession(user, form.remember.checked);
-        enterSite(user);
-      } finally { setBusy(false); }
-      return;
+    if (state.busy) return;
+    const f = e.currentTarget;
+    const raw = (f.to.value || '').trim();
+    const target = state.channel === 'email' ? raw.toLowerCase() : normalizePhone(raw);
+    if (state.channel === 'email' && !EMAIL_RE.test(target)) return showErr('Enter a valid email address.');
+    if (state.channel === 'phone' && !target) return showErr('Enter your number with country code, e.g. +91 98765 43210.');
+    const existing = findUser(state.channel, target);
+    if (state.mode === 'in' && !existing) return showErr('No account found for this ' + (state.channel === 'email' ? 'email' : 'number') + ' on this device. Tap "Create an account".');
+    if (state.mode === 'up') {
+      if (existing) return showErr('An account already exists for this ' + (state.channel === 'email' ? 'email' : 'number') + '. Tap "Log in".');
+      const name = (f.name.value || '').trim();
+      if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
+      if (!f.terms.checked) return showErr('Please accept the community rules and terms to continue.');
+      state.name = name;
     }
-
-    // create account
-    const name = form.name.value.trim();
-    const username = form.username.value.trim().toLowerCase();
-    const email = form.email.value.trim().toLowerCase();
-    if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
-    if (!/^[a-z0-9_]{3,20}$/.test(username)) return showErr('Username: 3 to 20 lowercase letters, numbers or _.');
-    if (!EMAIL_RE.test(email)) return showErr('Enter a valid email address.');
-    if (password !== form.password2.value) return showErr('The two passwords do not match.');
-    if (!form.terms.checked) return showErr('Please accept the community rules and terms to continue.');
-    const users = loadUsers();
-    if (users.some((u) => u.username === username)) return showErr('That username is taken on this device.');
-    if (users.some((u) => u.email === email)) return showErr('An account with that email already exists on this device. Log in instead.');
+    state.target = target;
     setBusy(true);
     try {
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      const user = { name, username, email, salt: b64(salt), hash: await hashPassword(password, salt), created: new Date().toISOString() };
-      users.push(user); saveUsers(users);
-      setSession(user, false);
+      await send();
+      setStep('code');
+      say('info', ($('#demoBox').hidden ? 'OTP sent to ' : 'OTP created for ') + mask(state.channel, target) + '. It expires in 5 minutes.');
+    } finally { setBusy(false); }
+  });
+
+  $('#codeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (state.busy) return;
+    const code = ($('#codeInput').value || '').replace(/\D/g, '');
+    if (code.length !== 6) return showErr('Enter the 6-digit OTP.');
+    setBusy(true);
+    try {
+      const r = await checkCode(state.channel, state.target, code);
+      if (!r.ok) return showErr(r.error);
+      let user = findUser(state.channel, state.target);
+      if (!user) {
+        user = { channel: state.channel, target: state.target, name: state.name, created: new Date().toISOString() };
+        const users = loadUsers(); users.push(user); saveUsers(users);
+      }
+      setSession(user);
       enterSite(user);
     } finally { setBusy(false); }
   });
 
+  $('#resend').onclick = async () => {
+    if (state.wait > 0 || state.busy) return;
+    setBusy(true);
+    try { await send(); say('info', 'A new OTP has been sent. Only the newest one works.'); } finally { setBusy(false); }
+  };
+
   // ---------- start ----------
-  const s = getSession();
-  if (s) enterSite(findUser(s.username)); else showLogin();
+  const u = getSession();
+  if (u) enterSite(u); else showLogin();
 })();
 </script>
 </body>
