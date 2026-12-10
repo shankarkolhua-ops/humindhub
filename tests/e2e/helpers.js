@@ -23,6 +23,27 @@ async function createUser({ username, name, password = 'Passw0rd!x', confirmed =
   return { id: j.id, email, password, username };
 }
 
+const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
+
+// A user's own access token (password grant), for calling the APIs directly as that user.
+async function userToken({ email, password }) {
+  const r = await fetch(`${API}/auth/v1/token?grant_type=password`, {
+    method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error('login failed: ' + JSON.stringify(j));
+  return j.access_token;
+}
+// Upload straight to the storage API as that user; returns { status, message }.
+async function storagePut(token, path, type, body) {
+  const r = await fetch(`${API}/storage/v1/object/media/${path}`, {
+    method: 'POST', headers: { apikey: ANON, Authorization: `Bearer ${token}`, 'Content-Type': type }, body,
+  });
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, message: j.message || j.error || '' };
+}
+
 function sql(query) {
   return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-Atc', query], { encoding: 'utf8' }).trim();
 }
@@ -105,4 +126,4 @@ async function enableTotp(page) {
 // The app's own alerts (Next.js also renders an empty role="alert" route announcer).
 const alertBox = (page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
-module.exports = { alertBox, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp };
+module.exports = { alertBox, userToken, storagePut, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp };

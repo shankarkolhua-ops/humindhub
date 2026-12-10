@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(75);
+select plan(76);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -182,6 +182,8 @@ values (tests.id('alice'), 'Photosynthesis explained',
 create temp table s1 as select id from stories where title = 'Photosynthesis explained';
 grant all on s1 to anon, authenticated;
 select is((select word_count from stories where id = (select id from s1)), 33, 'word count computed by the database');
+select is(tiptap_text('{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Bold"},{"type":"text","marks":[{"type":"bold"}],"text":"ness"},{"type":"text","text":" matters."}]},{"type":"heading","content":[{"type":"text","text":"Next"}]}]}'),
+          'Boldness matters. Next  ', 'formatting inside a word does not split it; blocks are separated');
 select is((select tags from stories where id = (select id from s1)), array['biology', 'plant-science'], 'tags normalised and deduplicated');
 select throws_ok($$ update stories set status = 'published' where id = (select id from s1) $$, '42501', null, 'status cannot be set directly');
 select throws_ok($$ select publish_story((select id from s1)) $$, 'P0001', null, 'publish requires category and rights confirmation');

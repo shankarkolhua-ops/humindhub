@@ -201,8 +201,10 @@ export default function Editor({ id }) {
 
   const words = editor.storage.characterCount.words();
   const status = story.status;
+  // preventDefault on mousedown keeps focus and selection in the editor, so typing continues where it was
+  // (otherwise the button takes focus and the first keystrokes after a click are lost).
   const B = ({ on, cmd, label, icon, children, disabled }) => (
-    <button type="button" className={on ? 'on' : ''} onClick={cmd} aria-label={label} title={label} aria-pressed={on} disabled={disabled}>{icon ? <Icon name={icon} size={16} /> : children}</button>
+    <button type="button" className={on ? 'on' : ''} onMouseDown={(e) => e.preventDefault()} onClick={cmd} aria-label={label} title={label} aria-pressed={on} disabled={disabled}>{icon ? <Icon name={icon} size={16} /> : children}</button>
   );
   const inTable = editor.isActive('table');
   const saveLabel = { saved: save.at ? `Saved ${new Date(save.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Saved',
