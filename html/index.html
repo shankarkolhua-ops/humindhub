@@ -35,8 +35,13 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
 [hidden]{display:none!important}
 </style>
-<!-- Supabase JS client (pinned major version) -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Supabase JS client: exact version + Subresource Integrity. If the CDN ever serves different bytes,
+     the browser refuses to run it. To upgrade: change the version, then recompute the hash with
+     npm pack @supabase/supabase-js@X.Y.Z && tar xzf *.tgz && \
+     echo "sha384-$(openssl dgst -sha384 -binary package/dist/umd/supabase.js | openssl base64 -A)" -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"
+        integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 </head>
 <body>
 <header>
