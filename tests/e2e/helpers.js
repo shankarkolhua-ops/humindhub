@@ -45,7 +45,7 @@ async function storagePut(token, path, type, body) {
 }
 
 function sql(query) {
-  return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-Atc', query], { encoding: 'utf8' }).trim();
+  return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-Atc', query], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 // RFC 6238 TOTP (SHA-1, 30 s, 6 digits).

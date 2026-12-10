@@ -6,7 +6,8 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const P1 = 'Tides rise and fall twice a day because the Moon pulls on the oceans. The side of Earth facing the Moon bulges toward it, while the far side bulges away, as Earth itself is pulled toward the Moon.';
 
 const saved = (page) => expect(page.locator('.save-state')).toHaveText(/^Saved/, { timeout: 15000 });
-const kpi = (page, label) => page.locator('.kpi', { has: page.locator('.l', { hasText: new RegExp(`^${label}$`) }) }).locator('.v');
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const kpi = (page, label) => page.locator('.kpi', { has: page.locator('.l', { hasText: new RegExp(`^${esc(label)}$`) }) }).locator('.v');
 const q = (s) => s.replace(/'/g, "''");
 
 async function newStory(page) {

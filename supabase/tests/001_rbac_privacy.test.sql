@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(76);
+select plan(78);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -112,6 +112,8 @@ select is((select target_user_id from reports where target_id = (select id from 
 select throws_ok($$ insert into reports (reporter_id, target_type, target_id, category, reason)
                     select tests.id('bob'), 'post', id, 'spam', 'again' from p1 $$, '23505', null, 'duplicate report rejected');
 select tests.as_user(tests.id('mod'), 'aal2');
+select is((select count(*)::int from mod_report_queue('open', 50) q where q.target_id = (select id from p1)), 1, 'report queue lists the open report');
+select is((select q.target_username from mod_report_queue('open', 50) q where q.target_id = (select id from p1)), 'alice', 'queue shows the content owner');
 select lives_ok($$ select mod_set_content('post', (select id from p1), true, 'Spam content',
                    (select id from reports where target_id = (select id from p1))) $$, 'moderator hides post');
 select is((select status from reports where target_id = (select id from p1)), 'actioned', 'report marked actioned');
