@@ -4,7 +4,7 @@ Learn together. Share knowledge. Improve society.
 Next.js 14 + Supabase (Postgres, Auth, Realtime, Storage). Hosting: Vercel. Both have free tiers.
 
 ## What works
-Email/password and Google login · profiles (photo, bio, followers) · Learn, Environment and Discuss feeds with
+Email/password and Google login, forgot/reset password, resend confirmation email, return to the page you came from after login · profiles (photo, bio, followers) · Learn, Environment and Discuss feeds with
 uploads, likes, comments, bookmarks · private 1-to-1 chat and group rooms with real-time delivery · search ·
 reports and admin moderation · support tickets · light/dark mode · database-level rate limits.
 
@@ -30,7 +30,9 @@ update profiles set role = 'admin' where username = 'your_username';
 1. Push this folder to a GitHub repository.
 2. At https://vercel.com choose **Add New -> Project**, import the repo, add the two environment variables, and deploy.
 3. In Supabase **Authentication -> URL Configuration** set Site URL and Redirect URLs to your Vercel URL
-   (and later https://humindhub.com).
+   (and later https://humindhub.com). Add these Redirect URLs so login, Google and password reset work:
+   `https://YOUR-DOMAIN/login`, `https://YOUR-DOMAIN/reset`, `https://YOUR-DOMAIN/**` (and the same with
+   `http://localhost:3000` for local testing).
 4. Domain: in Vercel **Settings -> Domains** add humindhub.com and set the DNS records Vercel shows at your registrar.
 
 ## Security notes
