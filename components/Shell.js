@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { supabase, configured } from '../lib/supabase';
 import Avatar from './Avatar';
 
-const PUBLIC = ['/', '/login', '/reset', '/help', '/about'];
+const PUBLIC = ['/', '/login', '/help', '/about'];
 const NAV = [['/feed/learn', 'Learn'], ['/feed/env', 'Environment'], ['/feed/talk', 'Discuss'], ['/chat', 'Chat'], ['/search', 'Search'], ['/help', 'Help']];
 
 export default function Shell({ children }) {

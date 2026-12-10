@@ -4,15 +4,26 @@ Learn together. Share knowledge. Improve society.
 Next.js 14 + Supabase (Postgres, Auth, Realtime, Storage). Hosting: Vercel. Both have free tiers.
 
 ## What works
-Email/password and Google login, forgot/reset password, resend confirmation email, return to the page you came from after login · profiles (photo, bio, followers) · Learn, Environment and Discuss feeds with
+Passwordless login with a one-time code by email or SMS (plus Google), return to the page you came from after login · profiles (photo, bio, followers) · Learn, Environment and Discuss feeds with
 uploads, likes, comments, bookmarks · private 1-to-1 chat and group rooms with real-time delivery · search ·
 reports and admin moderation · support tickets · light/dark mode · database-level rate limits.
 
 ## 1. Create the backend (10 minutes)
 1. Create a free project at https://supabase.com
 2. Open **SQL Editor**, paste all of `supabase/schema.sql`, click **Run**.
-3. **Authentication -> Providers**: Email is on by default. For Google, add your Google OAuth client ID and secret.
-   For quick testing, turn off "Confirm email" under Providers -> Email.
+3. Turn on one-time-code login (there are no passwords):
+   - **Authentication -> Emails -> Templates**: in both **Magic Link** and **Confirm signup**, put the code in the
+     email, e.g. `<h2>Your HumindHub code: {{ .Token }}</h2><p>It expires in 10 minutes. Never share it.</p>`.
+     Supabase emails new users "Confirm signup" and returning users "Magic Link"; without `{{ .Token }}` they get a
+     link but no code.
+   - **Authentication -> Providers -> Email**: keep Email enabled. Set **Email OTP Expiration** to 600 seconds.
+   - **Authentication -> Providers -> Phone** (for SMS): enable it and connect an SMS provider (Twilio, MessageBird,
+     Vonage or Textlocal). You pay that provider per text. Skip this if you only want email codes.
+   - **Authentication -> Emails -> SMTP Settings**: Supabase's built-in email sender allows only a few emails per
+     hour. Before real users arrive, add your own SMTP (e.g. Resend, Brevo, Amazon SES).
+   - **Authentication -> Rate Limits**: keep SMS low (e.g. 30 per hour) until you add a CAPTCHA, so bots cannot
+     run up your SMS bill.
+   - Google (optional): **Providers -> Google**, add your Google OAuth client ID and secret.
 4. **Project Settings -> API**: copy the Project URL and the `anon` public key.
 
 ## 2. Run locally
@@ -30,9 +41,8 @@ update profiles set role = 'admin' where username = 'your_username';
 1. Push this folder to a GitHub repository.
 2. At https://vercel.com choose **Add New -> Project**, import the repo, add the two environment variables, and deploy.
 3. In Supabase **Authentication -> URL Configuration** set Site URL and Redirect URLs to your Vercel URL
-   (and later https://humindhub.com). Add these Redirect URLs so login, Google and password reset work:
-   `https://YOUR-DOMAIN/login`, `https://YOUR-DOMAIN/reset`, `https://YOUR-DOMAIN/**` (and the same with
-   `http://localhost:3000` for local testing).
+   (and later https://humindhub.com). Add `https://YOUR-DOMAIN/**` (and `http://localhost:3000/**` for local
+   testing) so Google login and email links come back to your site.
 4. Domain: in Vercel **Settings -> Domains** add humindhub.com and set the DNS records Vercel shows at your registrar.
 
 ## Security notes

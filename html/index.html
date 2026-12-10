@@ -28,8 +28,8 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
 .hero{padding:28px 16px;text-align:center}.hero h2{font-size:28px;line-height:1.25}
 .auth{max-width:380px;margin:4vh auto;text-align:center}.auth .box{text-align:left}
-.pw{position:relative}.pw input{padding-right:64px}
-.pw button{position:absolute;right:4px;top:50%;transform:translateY(-50%);padding:2px 8px;font-size:12px}
+.tabs{display:flex;gap:6px;margin:8px 0}.tabs button{flex:1}
+.code{font-size:22px;letter-spacing:6px;text-align:center}
 .chk{display:flex;gap:6px;align-items:flex-start;margin:6px 0}.chk input{width:auto;margin:3px 0 0}
 .full{width:100%;margin-top:8px}.center{text-align:center}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
@@ -85,37 +85,45 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
     <h1>🌿 HumindHub</h1>
     <div class="box">
       <h2 id="authTitle">Log in</h2>
-      <p id="forgotHint" class="small" hidden>Enter the email you signed up with and we will send you a link to choose a new password.</p>
-      <form id="authForm" novalidate>
-        <div data-only="up">
-          <input name="name" placeholder="Full name" maxlength="40" autocomplete="name">
-          <input name="username" placeholder="Username (letters, numbers, _)" maxlength="20" autocapitalize="none" autocomplete="username">
+
+      <!-- Step 1: where to send the code -->
+      <div id="stepStart">
+        <div class="tabs" role="tablist" aria-label="Get your code by">
+          <button type="button" role="tab" data-channel="email" class="pri" aria-selected="true">Email</button>
+          <button type="button" role="tab" data-channel="phone" aria-selected="false">Phone (SMS)</button>
         </div>
-        <div data-only="in up forgot">
-          <input name="email" type="email" placeholder="Email" autocomplete="email" autocapitalize="none">
-        </div>
-        <div data-only="in up reset" class="pw">
-          <input name="password" type="password" placeholder="Password (8+ characters)" maxlength="72">
-          <button type="button" class="togglePw">Show</button>
-        </div>
-        <div data-only="up reset">
-          <input name="password2" type="password" placeholder="Repeat password" maxlength="72" autocomplete="new-password">
-        </div>
-        <label data-only="up" class="chk small">
-          <input name="terms" type="checkbox">
-          <span>I agree to the community rules, privacy policy and terms.</span>
-        </label>
-        <div id="err" class="err" role="alert" hidden></div>
-        <div id="info" class="small" role="status" hidden></div>
-        <button id="submit" class="pri full">Log in</button>
-      </form>
-      <button id="google" class="full" data-only="in up">Continue with Google</button>
-      <p class="small center" data-only="in">
-        <a href="#" data-go="forgot">Forgot password?</a> ·
-        <a href="#" id="resend">Resend confirmation email</a><br>
-        New here? <a href="#" data-go="up">Create an account</a>
-      </p>
-      <p class="small center" data-only="up forgot">Back to <a href="#" data-go="in">Log in</a></p>
+        <form id="startForm" novalidate>
+          <div data-only="up">
+            <input name="name" placeholder="Full name" maxlength="40" autocomplete="name">
+            <input name="username" placeholder="Username (letters, numbers, _)" maxlength="20" autocapitalize="none" autocomplete="username">
+          </div>
+          <input name="to" id="toInput" type="email" placeholder="Email" autocomplete="email" autocapitalize="none">
+          <label data-only="up" class="chk small">
+            <input name="terms" type="checkbox">
+            <span>I agree to the community rules, privacy policy and terms.</span>
+          </label>
+          <div class="err" data-msg="err" role="alert" hidden></div>
+          <button id="sendBtn" class="pri full">Send code</button>
+        </form>
+        <p class="small center">No password needed. We send you a one-time code each time you log in.</p>
+        <button id="google" class="full">Continue with Google</button>
+        <p class="small center" data-only="in">New here? <a href="#" data-go="up">Create an account</a></p>
+        <p class="small center" data-only="up">Already have an account? <a href="#" data-go="in">Log in</a></p>
+      </div>
+
+      <!-- Step 2: type the code -->
+      <div id="stepCode" hidden>
+        <p class="small" data-msg="info" role="status" hidden></p>
+        <form id="codeForm" novalidate>
+          <input name="code" id="codeInput" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" placeholder="6-digit code">
+          <div class="err" data-msg="err" role="alert" hidden></div>
+          <button id="verifyBtn" class="pri full">Verify and continue</button>
+        </form>
+        <p class="small center">
+          <button type="button" id="resend" class="small">Resend code</button><br>
+          <a href="#" id="changeTarget">Use a different email</a>
+        </p>
+      </div>
     </div>
   </section>
 </main>
@@ -130,9 +138,13 @@ const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
 const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY';
 // ==================================================================================
 
+// Passwordless login: the user enters an email or phone number, Supabase sends a one-time code,
+// the user types it here, and Supabase verifies it. Codes are created, sent, rate-limited and
+// checked on Supabase's servers, never in this page.
 (function () {
   'use strict';
-  const $ = (s) => document.querySelector(s);
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => Array.from(root.querySelectorAll(s));
   const configured = !SUPABASE_URL.includes('YOUR-PROJECT') && !SUPABASE_ANON_KEY.includes('YOUR-');
   const sb = configured && window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
   if (!sb) {
@@ -140,146 +152,171 @@ const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY';
     $('#cfgWarn').hidden = false;
   }
 
-  const EMAIL_RE = /^\S+@\S+\.\S+$/;
-  const TITLES = { in: 'Log in', up: 'Create your account', forgot: 'Reset your password', reset: 'Choose a new password' };
-  const BUTTONS = { in: 'Log in', up: 'Sign up', forgot: 'Send reset link', reset: 'Save new password' };
-  const form = $('#authForm');
-  let mode = 'in', busy = false, lastEmail = '';
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const CODE_RE = /^\d{6,10}$/;
+  const RESEND_SECONDS = 60;
+  const state = { mode: 'in', channel: 'email', target: '', data: null, busy: false, wait: 0, timer: null };
 
-  // ---------- theme ----------
-  function setTheme(d) {
-    document.documentElement.dataset.theme = d ? 'dark' : 'light';
-    $('#theme').textContent = d ? '☀' : '☾';
+  // ---------- helpers ----------
+  function normalizePhone(raw) {
+    const s = String(raw || '').replace(/[\s().-]/g, '');
+    const e164 = s.startsWith('00') ? '+' + s.slice(2) : s;
+    return /^\+[1-9]\d{7,14}$/.test(e164) ? e164 : null;
   }
-  const saved = localStorage.getItem('theme');
-  setTheme(saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
-  $('#theme').onclick = () => {
-    const d = document.documentElement.dataset.theme !== 'dark';
-    setTheme(d); localStorage.setItem('theme', d ? 'dark' : 'light');
-  };
-
-  // ---------- messages (textContent only: never inject HTML) ----------
-  function msg(el, text) { el.textContent = text || ''; el.hidden = !text; }
-  const showErr = (t) => { msg($('#info'), ''); msg($('#err'), t); };
-  const showInfo = (t) => { msg($('#err'), ''); msg($('#info'), t); };
-  function friendly(error) {
-    const m = (error && error.message) || 'Something went wrong. Please try again.';
-    if (/invalid login credentials/i.test(m)) return 'Wrong email or password.';
-    if (/email not confirmed/i.test(m)) return 'Please confirm your email first. Use "Resend confirmation email" below.';
-    if (/rate limit|too many/i.test(m)) return 'Too many attempts. Please wait a minute and try again.';
+  function mask(channel, v) {
+    if (channel === 'phone') return v.slice(0, 3) + ' •••• ' + v.slice(-3);
+    const [u, d] = v.split('@');
+    return (u.length <= 2 ? u[0] + '•' : u.slice(0, 2) + '•••') + '@' + d;
+  }
+  const isNoAccount = (e) => !!e && /signups? not allowed|user not found/i.test(e.message);
+  const isRate = (e) => !!e && (e.status === 429 || /rate limit|too many|for security purposes/i.test(e.message));
+  function friendly(e) {
+    const m = (e && e.message) || 'Something went wrong. Please try again.';
+    if (isRate(e)) return 'Too many attempts. Please wait a minute and try again.';
+    if (/expired|invalid|token/i.test(m) && /otp|token|code/i.test(m)) return 'That code is wrong or has expired. Check it, or send a new one.';
+    if (/sms|phone provider|unsupported phone/i.test(m)) return 'We could not send a text to that number. Check it, or use email instead.';
+    if (/database error/i.test(m)) return 'That username was just taken. Please pick another.';
     return m;
   }
-  const isRate = (e) => e && /rate limit|too many/i.test(e.message);
+
+  // Messages use textContent only: never inject HTML.
+  function say(kind, text) {
+    $$('[data-msg]').forEach((el) => {
+      const on = el.dataset.msg === kind && !!text && !el.parentElement.closest('[hidden]');
+      el.textContent = on ? text : ''; el.hidden = !on;
+    });
+  }
+  const showErr = (t) => say('err', t);
+
+  // ---------- theme ----------
+  function setTheme(d) { document.documentElement.dataset.theme = d ? 'dark' : 'light'; $('#theme').textContent = d ? '☀' : '☾'; }
+  const saved = localStorage.getItem('theme');
+  setTheme(saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches);
+  $('#theme').onclick = () => { const d = document.documentElement.dataset.theme !== 'dark'; setTheme(d); localStorage.setItem('theme', d ? 'dark' : 'light'); };
 
   // ---------- views ----------
-  function show(view) {
-    $('#view-home').hidden = view !== 'home';
-    $('#view-auth').hidden = view !== 'auth';
-    window.scrollTo(0, 0);
+  function show(view) { $('#view-home').hidden = view !== 'home'; $('#view-auth').hidden = view !== 'auth'; window.scrollTo(0, 0); }
+
+  function setStep(step) {
+    $('#stepStart').hidden = step !== 'start';
+    $('#stepCode').hidden = step !== 'code';
+    $('#authTitle').textContent = step === 'code' ? 'Enter your code' : state.mode === 'in' ? 'Log in' : 'Create your account';
+    if (step === 'code') { $('#codeForm').reset(); setTimeout(() => $('#codeInput').focus(), 0); }
   }
-  function setMode(m) {
-    mode = m; form.reset(); msg($('#err'), ''); msg($('#info'), '');
-    document.querySelectorAll('[data-only]').forEach((el) => {
-      el.hidden = !el.dataset.only.split(' ').includes(m);
+
+  function setMode(mode, channel = state.channel) {
+    state.mode = mode; state.channel = channel;
+    $('#startForm').reset(); say('', '');
+    $$('[data-only]').forEach((el) => { el.hidden = !el.dataset.only.split(' ').includes(mode); });
+    $$('[data-channel]').forEach((b) => {
+      const on = b.dataset.channel === channel;
+      b.classList.toggle('pri', on); b.setAttribute('aria-selected', String(on));
     });
-    document.querySelectorAll('.pw input, [name=password2]').forEach((i) => { i.type = 'password'; });
-    document.querySelectorAll('.togglePw').forEach((b) => { b.textContent = 'Show'; });
-    form.password.autocomplete = m === 'in' ? 'current-password' : 'new-password';
-    form.password.placeholder = m === 'reset' ? 'New password (8+ characters)' : 'Password (8+ characters)';
-    $('#authTitle').textContent = TITLES[m];
-    $('#submit').textContent = BUTTONS[m];
-    $('#forgotHint').hidden = m !== 'forgot';
-    show('auth');
+    const to = $('#toInput');
+    if (channel === 'email') Object.assign(to, { type: 'email', placeholder: 'Email', autocomplete: 'email', inputMode: 'email' });
+    else Object.assign(to, { type: 'tel', placeholder: 'Phone with country code, e.g. +91 98765 43210', autocomplete: 'tel', inputMode: 'tel' });
+    $('#changeTarget').textContent = 'Use a different ' + (channel === 'email' ? 'email' : 'number');
+    setStep('start'); show('auth');
   }
+
   function setBusy(b) {
-    busy = b;
-    $('#submit').disabled = b; $('#google').disabled = b;
-    $('#submit').textContent = b ? 'Please wait…' : BUTTONS[mode];
+    state.busy = b;
+    $('#sendBtn').disabled = b; $('#verifyBtn').disabled = b; $('#google').disabled = b;
+    $('#sendBtn').textContent = b ? 'Please wait…' : 'Send code';
+    $('#verifyBtn').textContent = b ? 'Checking…' : 'Verify and continue';
+    updateResend();
+  }
+
+  function updateResend() {
+    const r = $('#resend');
+    r.disabled = state.wait > 0 || state.busy;
+    r.textContent = state.wait > 0 ? 'Resend code in ' + state.wait + 's' : 'Resend code';
+  }
+  function startCooldown() {
+    clearInterval(state.timer); state.wait = RESEND_SECONDS; updateResend();
+    state.timer = setInterval(() => { state.wait -= 1; updateResend(); if (state.wait <= 0) clearInterval(state.timer); }, 1000);
   }
 
   document.addEventListener('click', (e) => {
     const go = e.target.closest('[data-go]');
-    if (go) { e.preventDefault(); setMode(go.dataset.go); }
+    if (go) { e.preventDefault(); setMode(go.dataset.go); return; }
+    const ch = e.target.closest('[data-channel]');
+    if (ch) setMode(state.mode, ch.dataset.channel);
   });
   $('#loginBtn').onclick = () => setMode('in');
-  document.querySelectorAll('.togglePw').forEach((b) => {
-    b.onclick = () => {
-      const hidden = form.password.type === 'password';
-      form.password.type = form.password2.type = hidden ? 'text' : 'password';
-      b.textContent = hidden ? 'Hide' : 'Show';
-      b.setAttribute('aria-label', hidden ? 'Hide password' : 'Show password');
-    };
-  });
+  $('#changeTarget').onclick = (e) => { e.preventDefault(); setMode(state.mode); };
 
-  // Redirect target after email links: this same page, without any hash/query.
   const here = () => location.origin + location.pathname;
 
-  // ---------- submit ----------
-  form.addEventListener('submit', async (e) => {
+  function sendCode(to, data) {
+    const create = state.mode === 'up';
+    const options = Object.assign({ shouldCreateUser: create }, create ? { data } : {});
+    return state.channel === 'email'
+      ? sb.auth.signInWithOtp({ email: to, options: Object.assign(options, { emailRedirectTo: here() }) })
+      : sb.auth.signInWithOtp({ phone: to, options: Object.assign(options, { channel: 'sms' }) });
+  }
+
+  // ---------- step 1: send code ----------
+  $('#startForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (busy) return;
+    if (state.busy) return;
     if (!sb) return showErr('Supabase is not configured yet.');
-    const email = (form.email.value || '').trim().toLowerCase();
-    const password = form.password.value || '';
+    const f = e.currentTarget;
+    const raw = (f.to.value || '').trim();
+    const to = state.channel === 'email' ? raw.toLowerCase() : normalizePhone(raw);
+    if (state.channel === 'email' && !EMAIL_RE.test(to)) return showErr('Enter a valid email address.');
+    if (state.channel === 'phone' && !to) return showErr('Enter your number with country code, e.g. +91 98765 43210.');
 
-    if (mode !== 'reset') {
-      if (!EMAIL_RE.test(email)) return showErr('Enter a valid email address.');
-      lastEmail = email;
+    let data = null;
+    if (state.mode === 'up') {
+      const name = (f.name.value || '').trim();
+      const username = (f.username.value || '').trim().toLowerCase();
+      if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
+      if (!/^[a-z0-9_]{3,20}$/.test(username)) return showErr('Username: 3 to 20 lowercase letters, numbers or _.');
+      if (!f.terms.checked) return showErr('Please accept the community rules and terms to continue.');
+      data = { username, name };
     }
-
-    if (mode === 'forgot') {
-      setBusy(true);
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: here() });
-      setBusy(false);
-      if (isRate(error)) return showErr(friendly(error));
-      // Same answer whether or not the account exists (prevents account discovery).
-      return showInfo('If an account exists for that email, a reset link is on its way. Check your inbox and spam folder.');
-    }
-
-    if (password.length < 8 || password.length > 72) return showErr('Password must be 8 to 72 characters.');
 
     setBusy(true);
     try {
-      if (mode === 'in') {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) showErr(friendly(error));
-        return;
+      if (data) {
+        const { data: taken } = await sb.from('profiles').select('id').eq('username', data.username).maybeSingle();
+        if (taken) return showErr('That username is taken.');
       }
-      if (mode === 'reset') {
-        if (password !== form.password2.value) return showErr('The two passwords do not match.');
-        const { error } = await sb.auth.updateUser({ password });
-        if (error) return showErr(friendly(error));
-        history.replaceState(null, '', location.pathname);
-        show('home');
-        return;
-      }
-      // sign up
-      const username = (form.username.value || '').trim().toLowerCase();
-      const name = (form.name.value || '').trim();
-      if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) return showErr('Username: 3 to 20 lowercase letters, numbers or _.');
-      if (password !== form.password2.value) return showErr('The two passwords do not match.');
-      if (!form.terms.checked) return showErr('Please accept the community rules and terms to continue.');
-      const { data: taken } = await sb.from('profiles').select('id').eq('username', username).maybeSingle();
-      if (taken) return showErr('That username is taken.');
-      const { data, error } = await sb.auth.signUp({
-        email, password, options: { data: { username, name }, emailRedirectTo: here() },
-      });
-      if (error) return showErr(/database error/i.test(error.message) ? 'That username was just taken. Please pick another.' : friendly(error));
-      if (!data.session) { setMode('in'); form.email.value = email; showInfo('Account created. Check your email to confirm it, then log in.'); }
+      const { error } = await sendCode(to, data);
+      // Log-in tab with an unknown address: answer exactly as if a code was sent, so this form
+      // cannot be used to find out which emails or phone numbers have accounts.
+      if (error && !(state.mode === 'in' && isNoAccount(error))) return showErr(friendly(error));
+      state.target = to; state.data = data;
+      setStep('code'); startCooldown();
+      say('info', state.mode === 'in'
+        ? 'If an account exists for ' + mask(state.channel, to) + ', a code is on its way.'
+        : 'We sent a code to ' + mask(state.channel, to) + '.');
     } finally { setBusy(false); }
   });
 
-  $('#resend').onclick = async (e) => {
+  // ---------- step 2: verify code ----------
+  $('#codeForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!sb) return showErr('Supabase is not configured yet.');
-    const email = (form.email.value || lastEmail).trim().toLowerCase();
-    if (!EMAIL_RE.test(email)) return showErr('Type your email above first.');
+    if (state.busy || !sb) return;
+    const token = (e.currentTarget.code.value || '').replace(/\s/g, '');
+    if (!CODE_RE.test(token)) return showErr('Enter the code from your ' + (state.channel === 'email' ? 'email' : 'text message') + '.');
     setBusy(true);
-    const { error } = await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: here() } });
+    const { error } = state.channel === 'email'
+      ? await sb.auth.verifyOtp({ email: state.target, token, type: 'email' })
+      : await sb.auth.verifyOtp({ phone: state.target, token, type: 'sms' });
     setBusy(false);
-    if (isRate(error)) return showErr(friendly(error));
-    showInfo('If that account still needs confirming, a new confirmation email has been sent.');
+    if (error) return showErr(friendly(error));
+    // Success: onAuthStateChange below fires SIGNED_IN and shows the home page.
+  });
+
+  $('#resend').onclick = async () => {
+    if (state.wait > 0 || state.busy || !sb) return;
+    setBusy(true);
+    const { error } = await sendCode(state.target, state.data);
+    setBusy(false);
+    if (error && !(state.mode === 'in' && isNoAccount(error))) return showErr(friendly(error));
+    startCooldown(); say('info', 'A new code has been sent. Only the newest code works.');
   };
 
   $('#google').onclick = async () => {
@@ -296,7 +333,7 @@ const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY';
     $('#loginBtn').hidden = !!user; $('#logout').hidden = !user; $('#who').hidden = !user;
     $('#joinWrap').hidden = !!user; $('#welcome').hidden = !user;
     if (!user) return;
-    let name = (user.user_metadata && (user.user_metadata.name || user.user_metadata.full_name)) || user.email;
+    let name = (user.user_metadata && (user.user_metadata.name || user.user_metadata.full_name)) || user.email || user.phone || 'Member';
     const { data: profile } = await sb.from('profiles').select('name, username').eq('id', user.id).maybeSingle();
     if (profile) name = profile.name || profile.username;
     $('#welcomeName').textContent = name;
@@ -309,10 +346,9 @@ const SUPABASE_ANON_KEY = 'YOUR-ANON-PUBLIC-KEY';
     const hash = new URLSearchParams(location.hash.slice(1));
     if (hash.get('error_description')) { setMode('in'); showErr(hash.get('error_description').replace(/\+/g, ' ')); }
     sb.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') { setMode('reset'); return; }
       setTimeout(() => {
         render(session);
-        if (event === 'SIGNED_IN' && mode !== 'reset') show('home');
+        if (event === 'SIGNED_IN') { clearInterval(state.timer); show('home'); }
       }, 0);
     });
   }
