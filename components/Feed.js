@@ -18,7 +18,7 @@ export default function Feed({ kind, notes = false, title, intro }) {
 
   const load = useCallback(async () => {
     if (!K || !user) return;
-    let query = supabase.from('posts').select('*, profiles(username,name,avatar_url), likes(user_id), comments(count)').eq('kind', kind);
+    let query = supabase.from('posts').select('*, profiles!posts_user_id_fkey(username,name,avatar_url), likes(user_id), comments(count)').eq('kind', kind);
     if (notes) query = query.or('category.eq.Notes,media_type.like.application/*,media_type.eq.text/plain');
     const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
     if (error) setErr(error.message); else setPosts(data);
@@ -70,7 +70,7 @@ export default function Feed({ kind, notes = false, title, intro }) {
         </details>
       ) : profile && <div className="banner warn">Your account can’t post right now.</div>}
       <div className="row"><input placeholder="Filter this page…" aria-label="Filter posts" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 2, minWidth: 200 }} />
-        {!notes && <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category" style={{ flex: 1, minWidth: 160 }}><option value="">All categories</option>{K.cats.map((c) => <option key={c}>{c}</option>)}</select>}</div>
+        {!notes && <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by category" style={{ flex: 1, minWidth: 160 }}><option value="">All categories</option>{K.cats.map((c) => <option key={c}>{c}</option>)}</select>}</div>
       {err && !formOpen && <div className="err">{err}</div>}
       {posts === null ? <p className="small">Loading…</p>
         : shown.length ? shown.map((p) => <PostCard key={p.id} post={p} user={user} marked={marks.includes(p.id)} onChange={load} />)

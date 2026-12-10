@@ -19,7 +19,7 @@ export default function Explore() {
     const t = setTimeout(async () => {
       const [a, b, c] = await Promise.all([
         supabase.from('profiles').select('id,username,name,avatar_url,bio,role').or(`username.ilike.%${s}%,name.ilike.%${s}%`).limit(10),
-        supabase.from('posts').select('id,kind,title,category,area,created_at,profiles(name)').or(`title.ilike.%${s}%,body.ilike.%${s}%,area.ilike.%${s}%`).order('created_at', { ascending: false }).limit(20),
+        supabase.from('posts').select('id,kind,title,category,area,created_at,profiles!posts_user_id_fkey(name)').or(`title.ilike.%${s}%,body.ilike.%${s}%,area.ilike.%${s}%`).order('created_at', { ascending: false }).limit(20),
         supabase.rpc('search_stories', { p_query: s, p_limit: 10 }).select(CARD_COLS),
       ]);
       setRes({ people: a.data || [], posts: b.data || [], stories: c.data || [] });

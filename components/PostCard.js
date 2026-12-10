@@ -19,7 +19,7 @@ export default function PostCard({ post, user, marked, onChange }) {
   const run = async (p) => { const { error } = await p; if (error) setErr(error.message); else { setErr(''); onChange(); } };
 
   const loadComments = async () => {
-    const { data } = await supabase.from('comments').select('*, profiles(username,name,avatar_url)').eq('post_id', post.id).order('created_at');
+    const { data } = await supabase.from('comments').select('*, profiles!comments_user_id_fkey(username,name,avatar_url)').eq('post_id', post.id).order('created_at');
     setCs(data || []);
   };
   const toggleComments = () => { const o = !open; setOpen(o); if (o) loadComments(); };

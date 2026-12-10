@@ -67,8 +67,8 @@ function ProfileTab() {
       <label htmlFor="avatar">Profile photo</label><input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
       <label htmlFor="visibility">Who can see my profile</label>
       <select id="visibility" name="visibility" defaultValue={profile.visibility}>
-        <option value="public">Public — anyone, including search engines</option>
-        <option value="members">Members only — signed-in members</option>
+        <option value="public">Public — anyone can view it, even without an account</option>
+        <option value="members">Members only — people signed in to HumindHub</option>
       </select>
       <p className="field-hint">Your email, last-active time and sessions are never shown to other members.</p>
       {err && <div className="err" role="alert">{err}</div>}{msg && <div className="ok-msg" role="status">{msg}</div>}

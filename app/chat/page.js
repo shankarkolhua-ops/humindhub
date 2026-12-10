@@ -32,7 +32,7 @@ export default function Chat() {
     const dmIds = (mine || []).filter((m) => !m.conversations.is_group).map((m) => m.conversation_id);
     const peers = {};
     if (dmIds.length) {
-      const { data: o } = await supabase.from('members').select('conversation_id, profiles(username,name,avatar_url)').in('conversation_id', dmIds).neq('user_id', user.id);
+      const { data: o } = await supabase.from('members').select('conversation_id, profiles!members_user_id_fkey(username,name,avatar_url)').in('conversation_id', dmIds).neq('user_id', user.id);
       (o || []).forEach((x) => { peers[x.conversation_id] = x.profiles; });
     }
     const list = (mine || []).map((m) => ({ id: m.conversation_id, group: m.conversations.is_group,
@@ -47,7 +47,7 @@ export default function Chat() {
   const loadMsgs = useCallback(async () => {
     if (!cur) return;
     const { data, error } = await supabase.from('messages')
-      .select('id,user_id,body,edited,created_at,attachment_path,attachment_type,attachment_name,attachment_size,profiles(username,name,avatar_url)')
+      .select('id,user_id,body,edited,created_at,attachment_path,attachment_type,attachment_name,attachment_size,profiles!messages_user_id_fkey(username,name,avatar_url)')
       .eq('conversation_id', cur.id).order('created_at', { ascending: false }).limit(100);
     if (error) return setErr(error.message);
     const rows = (data || []).reverse();

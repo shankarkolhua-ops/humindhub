@@ -12,7 +12,7 @@ export default function StoryComments({ storyId, authorId, allow }) {
   const [rows, setRows] = useState(null); const [text, setText] = useState(''); const [reply, setReply] = useState(null);
   const [err, setErr] = useState(''); const [report, setReport] = useState(null); const [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('story_comments').select('id,parent_id,body,hidden,created_at,edited_at,user_id,profiles(username,name,avatar_url,role)')
+    const { data, error } = await supabase.from('story_comments').select('id,parent_id,body,hidden,created_at,edited_at,user_id,profiles!story_comments_user_id_fkey(username,name,avatar_url,role)')
       .eq('story_id', storyId).order('created_at').limit(500);
     if (error) setErr(error.message); setRows(data || []);
   }, [storyId]);
