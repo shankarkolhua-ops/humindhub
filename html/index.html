@@ -49,7 +49,9 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 </header>
 
 <main>
-  <noscript><div class="box err">Please turn on JavaScript to log in.</div></noscript>
+  <div id="jsWarn" class="box err">
+    The login needs JavaScript, and this viewer is blocking it. Open this file in Chrome, Safari, Edge or Firefox.
+  </div>
 
   <!-- LOGIN (shown first; the web page opens only after login) -->
   <section id="view-auth" class="auth">
@@ -71,7 +73,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
           <input name="terms" type="checkbox"> <span>I agree to the community rules, privacy policy and terms.</span>
         </label>
         <div class="err" data-msg="err" role="alert" hidden></div>
-        <button type="submit" id="sendBtn" class="pri full">Send OTP</button>
+        <button type="button" id="sendBtn" class="pri full">Send OTP</button>
         <p class="small center" data-only="in">New here? <a href="#" data-go="up">Create an account</a></p>
         <p class="small center" data-only="up">Already have an account? <a href="#" data-go="in">Log in</a></p>
       </form>
@@ -85,7 +87,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
         </div>
         <input name="code" id="codeInput" class="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="6-digit OTP">
         <div class="err" data-msg="err" role="alert" hidden></div>
-        <button type="submit" id="verifyBtn" class="pri full">Verify and enter</button>
+        <button type="button" id="verifyBtn" class="pri full">Verify and enter</button>
         <p class="small center">
           <button type="button" id="resend" class="small">Resend OTP</button><br>
           <a href="#" id="changeTarget">Use a different email</a>
@@ -134,13 +136,14 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
   function safeStore(getStore) {
     const mem = {};
     let store = null;
-    try { store = getStore(); const k = '__hh_test'; store.setItem(k, '1'); store.removeItem(k); } catch { store = null; }
+    try { store = getStore(); const k = '__hh_test'; store.setItem(k, '1'); store.removeItem(k); } catch (_e) { store = null; }
     return {
-      get: (k) => { try { return store ? store.getItem(k) : (k in mem ? mem[k] : null); } catch { return k in mem ? mem[k] : null; } },
-      set: (k, v) => { try { if (store) return store.setItem(k, v); } catch { /* fall through */ } mem[k] = String(v); },
-      del: (k) => { try { if (store) store.removeItem(k); } catch { /* ignore */ } delete mem[k]; },
+      get: (k) => { try { return store ? store.getItem(k) : (k in mem ? mem[k] : null); } catch (_e) { return k in mem ? mem[k] : null; } },
+      set: (k, v) => { try { if (store) return store.setItem(k, v); } catch (_e) { /* fall through */ } mem[k] = String(v); },
+      del: (k) => { try { if (store) store.removeItem(k); } catch (_e) { /* ignore */ } delete mem[k]; },
     };
   }
+  $('#jsWarn').hidden = true;
   const local = safeStore(() => window.localStorage);
   const session = safeStore(() => window.sessionStorage);
 
@@ -173,14 +176,14 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
   // ----------------------------------------------------------------------------------------------
 
   // ---------- accounts on this device ----------
-  function loadUsers() { try { const u = JSON.parse(local.get(USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; } catch { return []; } }
+  function loadUsers() { try { const u = JSON.parse(local.get(USERS_KEY) || '[]'); return Array.isArray(u) ? u : []; } catch (_e) { return []; } }
   const saveUsers = (u) => local.set(USERS_KEY, JSON.stringify(u));
   const findUser = (channel, target) => loadUsers().find((u) => u.channel === channel && u.target === target) || null;
   function getSession() {
     try {
       const s = JSON.parse(session.get(SESSION_KEY) || local.get(SESSION_KEY) || 'null');
       return s ? findUser(s.channel, s.target) : null;
-    } catch { return null; }
+    } catch (_e) { return null; }
   }
   function setSession(u) { session.set(SESSION_KEY, JSON.stringify({ channel: u.channel, target: u.target })); }
   function clearSession() { session.del(SESSION_KEY); local.del(SESSION_KEY); }
@@ -208,7 +211,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
   // ---------- theme ----------
   function setTheme(d) { document.documentElement.dataset.theme = d ? 'dark' : 'light'; $('#theme').textContent = d ? '☀' : '☾'; }
   const savedTheme = local.get('theme');
-  let prefersDark = false; try { prefersDark = matchMedia('(prefers-color-scheme: dark)').matches; } catch { /* old browser */ }
+  let prefersDark = false; try { prefersDark = matchMedia('(prefers-color-scheme: dark)').matches; } catch (_e) { /* old browser */ }
   setTheme(savedTheme ? savedTheme === 'dark' : prefersDark);
   $('#theme').onclick = () => { const d = document.documentElement.dataset.theme !== 'dark'; setTheme(d); local.set('theme', d ? 'dark' : 'light'); };
 
@@ -280,10 +283,9 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
   $('#changeTarget').onclick = (e) => { e.preventDefault(); state.otp = null; setMode(state.mode); };
   $('#logout').onclick = () => { clearSession(); showLogin(); };
 
-  $('#startForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function onSend() {
     if (state.busy) return;
-    const f = e.currentTarget;
+    const f = $('#startForm');
     const raw = (f.to.value || '').trim();
     const target = state.channel === 'email' ? raw.toLowerCase() : normalizePhone(raw);
     if (state.channel === 'email' && !EMAIL_RE.test(target)) return showErr('Enter a valid email address.');
@@ -304,10 +306,9 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
       setStep('code');
       say('info', ($('#demoBox').hidden ? 'OTP sent to ' : 'OTP created for ') + mask(state.channel, target) + '. It expires in 5 minutes.');
     } finally { setBusy(false); }
-  });
+  }
 
-  $('#codeForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  async function onVerify() {
     if (state.busy) return;
     const code = ($('#codeInput').value || '').replace(/\D/g, '');
     if (code.length !== 6) return showErr('Enter the 6-digit OTP.');
@@ -323,6 +324,19 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
       setSession(user);
       enterSite(user);
     } finally { setBusy(false); }
+  }
+
+  // Buttons run on click and Enter, never by form submission: some app previews and file viewers
+  // block form submission, which made the buttons do nothing.
+  $('#sendBtn').onclick = onSend;
+  $('#verifyBtn').onclick = onVerify;
+  $('#startForm').addEventListener('submit', function (e) { e.preventDefault(); onSend(); });
+  $('#codeForm').addEventListener('submit', function (e) { e.preventDefault(); onVerify(); });
+  $('#startForm').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') { e.preventDefault(); onSend(); }
+  });
+  $('#codeForm').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); onVerify(); }
   });
 
   $('#resend').onclick = async () => {
