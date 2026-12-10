@@ -36,6 +36,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
 .full{width:100%;margin-top:8px}.center{text-align:center}
 .av{width:30px;height:30px;border-radius:50%;background:var(--ac);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700}
 [hidden]{display:none!important}
+footer a{color:var(--mt)}
 </style>
 </head>
 <body>
@@ -70,7 +71,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
         </div>
         <input name="to" id="toInput" type="email" placeholder="Email" maxlength="200" autocapitalize="none" autocomplete="email">
         <label class="chk small" data-only="up">
-          <input name="terms" type="checkbox"> <span>I agree to the community rules, privacy policy and terms.</span>
+          <input name="terms" type="checkbox"> <span>I am 13 or older (under 18: with a parent's permission) and I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms of Use</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span>
         </label>
         <div class="err" data-msg="err" role="alert" hidden></div>
         <button type="button" id="sendBtn" class="pri full">Send OTP</button>
@@ -117,7 +118,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
   </section>
 </main>
 
-<footer>© HumindHub · supporthumindhub@gmail.com</footer>
+<footer>© HumindHub · <a href="index.html">Home</a> · <a href="terms.html">Terms of Use</a> · <a href="privacy.html">Privacy Policy</a> · <a href="mailto:supporthumindhub@gmail.com">supporthumindhub@gmail.com</a></footer>
 
 <script>
 // OTP login with no server.
@@ -296,7 +297,7 @@ h1,h2,h3{margin:6px 0}p{margin:6px 0}
       if (existing) return showErr('An account already exists for this ' + (state.channel === 'email' ? 'email' : 'number') + '. Tap "Log in".');
       const name = (f.name.value || '').trim();
       if (name.length < 2 || name.length > 40) return showErr('Please enter your name (2 to 40 characters).');
-      if (!f.terms.checked) return showErr('Please accept the community rules and terms to continue.');
+      if (!f.terms.checked) return showErr('Please tick the box to accept the Terms of Use and Privacy Policy.');
       state.name = name;
     }
     state.target = target;
