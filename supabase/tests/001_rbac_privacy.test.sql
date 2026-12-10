@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(96);
+select plan(103);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -266,6 +266,16 @@ select lives_ok(format($q$ update profiles set avatar_url = %L where id = %L $q$
   'own avatar upload URL is accepted');
 select throws_ok(format($q$ insert into stories (user_id, title, cover_url) values (%L, 'Cover try', 'https://tracker.example/c.png') $q$,
   tests.id('bob')), '23514', 'new row for relation "stories" violates check constraint "stories_cover_url_check"', 'third-party story cover is rejected');
+
+-- ---------- visitors (anon role) ----------
+select tests.as_anon();
+select throws_ok($$ select 1 from messages limit 1 $$, '42501', null, 'visitors cannot read messages');
+select throws_ok($$ select 1 from members limit 1 $$, '42501', null, 'visitors cannot read conversation memberships');
+select throws_ok($$ select 1 from notifications limit 1 $$, '42501', null, 'visitors cannot read notifications');
+select throws_ok($$ select 1 from reports limit 1 $$, '42501', null, 'visitors cannot read reports');
+select throws_ok($$ select 1 from audit_log limit 1 $$, '42501', null, 'visitors cannot read the audit log');
+select throws_ok($$ select 1 from reading_history limit 1 $$, '42501', null, 'visitors cannot read reading history');
+select throws_ok($$ select * from recommended_stories(5) $$, '42501', null, 'visitors cannot call personal recommendations');
 
 -- ---------- privacy access workflow ----------
 select tests.as_user(tests.id('super'), 'aal2');

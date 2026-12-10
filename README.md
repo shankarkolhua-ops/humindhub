@@ -118,10 +118,10 @@ code; the **Control Centre** appears in the navigation.
 ## 3. Testing
 
 ```bash
-npm run test:db                          # 96 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
-                                         #   stories, private chat files, media-URL constraints
+npm run test:db                          # 103 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
+                                         #   stories, private chat files, media-URL constraints, visitor access
 npm run build && npm start               # in one terminal
-npm run test:e2e                         # 21 end-to-end tests (Playwright: 18 desktop + 3 mobile)
+npm run test:e2e                         # 22 end-to-end tests (Playwright: 19 desktop + 3 mobile)
 ```
 
 Playwright uses its own Chromium (`npx playwright install chromium` once, if it is not installed).
