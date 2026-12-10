@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(69);
+select plan(75);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -153,7 +153,7 @@ select throws_ok($$ select mod_suspend_user(tests.id('carol'), 60, 'Too long') $
 select throws_ok($$ select mod_suspend_user(tests.id('carol'), 0, 'Ban attempt') $$, '42501', null, 'moderator cannot ban');
 select lives_ok($$ select mod_suspend_user(tests.id('carol'), 7, 'Repeated spam') $$, 'moderator suspends user for 7 days');
 select tests.as_postgres();
-select ok((select banned_until > now() from auth.users where id = tests.id('carol')), 'suspension blocks sign-in at auth layer');
+select ok((select banned_until is null from auth.users where id = tests.id('carol')), 'suspension is read-only: sign-in still allowed to appeal');
 select tests.as_user(tests.id('carol'));
 select throws_ok($$ insert into posts (user_id, kind, category, title, body) values (tests.id('carol'), 'talk', 'AI', 'Hello', 'Suspended user post') $$,
                  '42501', null, 'suspended user cannot post');
@@ -217,6 +217,21 @@ select tests.as_user(tests.id('carol'));
 select lives_ok($$ select delete_my_account('DELETE') $$, 'user deletes own account');
 select tests.as_postgres();
 select is((select count(*)::int from profiles where id = tests.id('carol')), 0, 'profile removed on deletion');
+
+-- ---------- 2FA enforced at the data layer ----------
+select tests.as_postgres();
+insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+values (gen_random_uuid(), tests.id('alice'), 'phone', 'totp', 'verified', now(), now(), 'x');
+select tests.as_user(tests.id('alice'), 'aal1');
+select is((select count(*)::int from stories where user_id = tests.id('alice')), 0, 'aal1 session of 2FA user reads nothing');
+select throws_ok($$ select export_my_data() $$, '42501', null, 'aal1 session of 2FA user cannot export data');
+select throws_ok($$ select start_dm(tests.id('bob')) $$, '42501', null, 'aal1 session of 2FA user cannot open DMs');
+select tests.as_user(tests.id('alice'), 'aal2');
+select is((select count(*)::int from stories where user_id = tests.id('alice')), 1, 'aal2 session reads own data');
+select tests.as_user(tests.id('admin'), 'aal2');
+select lives_ok($$ select mod_suspend_user(tests.id('alice'), 0, 'Ban for test') $$, 'admin can ban');
+select tests.as_postgres();
+select ok((select banned_until = 'infinity' from auth.users where id = tests.id('alice')), 'ban blocks sign-in at auth layer');
 
 select * from finish();
 rollback;

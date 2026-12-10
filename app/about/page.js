@@ -1,14 +1,18 @@
+import Link from 'next/link';
+export const metadata = { title: 'About' };
 export default function About() {
   return (
-    <>
-      <h2>About HumindHub</h2>
-      <p>HumindHub is a student-first platform built on three ideas: learn together, share knowledge, improve society. We help people study, discuss useful ideas and take practical action on local environmental problems. It is not an entertainment or political platform.</p>
-      <h3>Community guidelines</h3>
-      <p>No political campaigning or party promotion, hate speech, harassment, personal attacks, misinformation, spam or irrelevant entertainment. Keep discussions respectful, informative and constructive.</p>
-      <h3>Privacy policy</h3>
-      <p>We store your account details, profile, posts, messages and uploaded files to run the service. We never publish a precise location without your consent. Posts, profiles and uploaded files are visible to others; direct messages are visible only to the people in the conversation. You can delete your posts and messages at any time. Contact supporthumindhub@gmail.com to request account deletion.</p>
-      <h3>Terms of use</h3>
-      <p>Only upload material you have the right to share. Do not post unlawful, abusive or harmful content. Moderators may hide or remove content and suspend accounts that break these rules. To report copyright infringement, use the Report button or the Help page.</p>
-    </>
+    <article className="article">
+      <h1>About HumindHub</h1>
+      <p>HumindHub is a student-first platform built on three ideas: <b>learn together, share knowledge, improve society</b>. We help people study, publish what they know, discuss useful ideas and take practical action on local environmental problems. It is not an entertainment or political platform.</p>
+      <h2>Our principles</h2>
+      <ul>
+        <li><b>Privacy first.</b> Minimal data, no ads, no trackers, private messages that staff cannot open.</li>
+        <li><b>Accountable moderation.</b> Clear rules, reasons for every decision, independent appeals, and an audit log of every staff action.</li>
+        <li><b>Authors own their work.</b> Original writing, honest AI disclosure, and respect for copyright.</li>
+        <li><b>Accessible to all.</b> Fast on low-end phones, keyboard and screen-reader friendly, light and dark modes.</li>
+      </ul>
+      <p><Link href="/guidelines">Community guidelines</Link> · <Link href="/privacy">Privacy policy</Link> · <Link href="/terms">Terms of use</Link> · <Link href="/copyright">Copyright</Link></p>
+    </article>
   );
 }

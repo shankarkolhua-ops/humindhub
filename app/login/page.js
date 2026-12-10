@@ -1,58 +1,58 @@
 'use client';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { supabase } from '../../lib/supabase';
+import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { supabase, googleEnabled } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
+import { EMAIL_RE, safeNext, friendlyAuthError } from '../../lib/forms';
 
-export default function Login() {
-  const { user } = useAuth();
+function LoginForm() {
+  const { user, aal } = useAuth();
   const router = useRouter();
-  const [mode, setMode] = useState('in');
-  const [err, setErr] = useState(''); const [info, setInfo] = useState(''); const [busy, setBusy] = useState(false);
-  useEffect(() => { if (user) router.replace('/feed/learn'); }, [user, router]);
+  const params = useSearchParams();
+  const next = safeNext(params.get('next'), '/');
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [unverified, setUnverified] = useState('');
+  useEffect(() => {
+    if (!user) return;
+    if (aal && aal.next === 'aal2' && aal.current === 'aal1') router.replace('/mfa?next=' + encodeURIComponent(next));
+    else if (aal) router.replace(next);
+  }, [user, aal, next, router]);
 
   async function submit(e) {
-    e.preventDefault(); setErr(''); setInfo('');
+    e.preventDefault(); setErr(''); setUnverified('');
     const f = new FormData(e.currentTarget);
-    const email = f.get('email').trim(), password = f.get('password');
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr('Enter a valid email address.');
-    if (password.length < 8) return setErr('Password must be at least 8 characters.');
+    const email = String(f.get('email')).trim(), password = String(f.get('password'));
+    if (!EMAIL_RE.test(email)) return setErr('Enter a valid email address.');
+    if (!password) return setErr('Enter your password.');
     setBusy(true);
-    if (mode === 'in') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setErr(error.message);
-    } else {
-      const username = f.get('username').trim().toLowerCase(), name = f.get('name').trim();
-      if (!/^[a-z0-9_]{3,20}$/.test(username)) { setBusy(false); return setErr('Username: 3 to 20 letters, numbers or _.'); }
-      if (name.length < 2) { setBusy(false); return setErr('Please enter your name.'); }
-      const { data: taken } = await supabase.from('profiles').select('id').eq('username', username).maybeSingle();
-      if (taken) { setBusy(false); return setErr('That username is taken.'); }
-      const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { username, name } } });
-      if (error) setErr(error.message);
-      else if (!data.session) setInfo('Account created. Check your email to confirm it, then log in.');
-    }
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
+    if (error) {
+      if (/email not confirmed/i.test(error.message)) setUnverified(email);
+      setErr(friendlyAuthError(error));
+    }
   }
-  const google = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/feed/learn' } });
+  const google = () => supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } });
 
   return (
     <div className="auth">
-      <h1>🌿 HumindHub</h1>
+      <h1>Welcome back</h1>
+      <p className="muted">Log in to learn, write and connect.</p>
       <div className="box">
-        <h2>{mode === 'in' ? 'Log in' : 'Create your account'}</h2>
-        <form onSubmit={submit}>
-          {mode === 'up' && <><input name="name" placeholder="Full name" maxLength={40} required /><input name="username" placeholder="Username (letters, numbers, _)" maxLength={20} autoCapitalize="none" required /></>}
-          <input name="email" type="email" placeholder="Email" autoComplete="email" required />
-          <input name="password" type="password" placeholder="Password (8+ characters)" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required />
-          {err && <div className="err">{err}</div>}{info && <div className="small">{info}</div>}
-          <button className="pri" disabled={busy} style={{ width: '100%', marginTop: 8 }}>{busy ? 'Please wait…' : mode === 'in' ? 'Log in' : 'Sign up'}</button>
+        <form onSubmit={submit} noValidate>
+          <label htmlFor="email">Email</label>
+          <input id="email" name="email" type="email" autoComplete="email" required />
+          <label htmlFor="password">Password</label>
+          <input id="password" name="password" type="password" autoComplete="current-password" required />
+          <div className="row between" style={{ marginTop: 4 }}><span /><Link href="/forgot-password" className="small">Forgot password?</Link></div>
+          {err && <div className="err" role="alert">{err}</div>}
+          {unverified && <Link className="small" href={`/verify-email?email=${encodeURIComponent(unverified)}`}>Resend verification email</Link>}
+          <button className="pri" disabled={busy} style={{ width: '100%', marginTop: 12 }}>{busy ? 'Logging in…' : 'Log in'}</button>
         </form>
-        <button onClick={google} style={{ width: '100%', marginTop: 8 }}>Continue with Google</button>
-        <p className="small" style={{ textAlign: 'center' }}>
-          {mode === 'in' ? 'New here? ' : 'Already have an account? '}
-          <a href="#" onClick={(e) => { e.preventDefault(); setMode(mode === 'in' ? 'up' : 'in'); setErr(''); setInfo(''); }}>{mode === 'in' ? 'Create an account' : 'Log in'}</a>
-        </p>
+        {googleEnabled && <button onClick={google} style={{ width: '100%', marginTop: 10 }}>Continue with Google</button>}
+        <p className="small" style={{ textAlign: 'center' }}>New to HumindHub? <Link href={`/signup${next !== '/' ? '?next=' + encodeURIComponent(next) : ''}`}>Create an account</Link></p>
       </div>
     </div>
   );
 }
+export default function Login() { return <Suspense><LoginForm /></Suspense>; }

@@ -2,48 +2,175 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth } from '../lib/auth';
+import { useAuth, isStaffRole, ROLES } from '../lib/auth';
 import { supabase, configured } from '../lib/supabase';
+import { NAV, QUICK, isPublicPath, BARE } from '../lib/nav';
+import { fmtDate } from '../lib/config';
 import Avatar from './Avatar';
+import Icon from './Icon';
 
-const PUBLIC = ['/', '/login', '/help', '/about'];
-const NAV = [['/feed/learn', 'Learn'], ['/feed/env', 'Environment'], ['/feed/talk', 'Discuss'], ['/chat', 'Chat'], ['/search', 'Search'], ['/help', 'Help']];
+function useUnread(user) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!user) { setN(0); return; }
+    let live = true;
+    const load = () => supabase.from('notifications').select('id', { count: 'exact', head: true }).is('read_at', null)
+      .then(({ count }) => { if (live) setN(count || 0); });
+    load();
+    const ch = supabase.channel('notif-' + user.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + user.id }, load)
+      .subscribe();
+    const onFocus = () => load();
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('hh:notifications', onFocus);
+    return () => { live = false; supabase.removeChannel(ch); window.removeEventListener('focus', onFocus); window.removeEventListener('hh:notifications', onFocus); };
+  }, [user]);
+  return n;
+}
 
 export default function Shell({ children }) {
-  const { user, profile, loading } = useAuth();
-  const path = usePathname();
+  const { user, profile, aal, loading, refresh } = useAuth();
+  const path = usePathname() || '/';
   const router = useRouter();
-  const [dark, setDark] = useState(false);
-  const isPublic = PUBLIC.includes(path);
+  const [dark, setDark] = useState(true);
+  const [open, setOpen] = useState(false);
+  const unread = useUnread(user);
+  const isPublic = isPublicPath(path);
+  const bare = BARE.includes(path);
+  const needsMfa = !!(user && aal && aal.next === 'aal2' && aal.current === 'aal1');
+
+  useEffect(() => { setDark(document.documentElement.dataset.theme !== 'light'); }, []);
+  useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => {
-    const t = localStorage.getItem('theme');
-    const d = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
-    setDark(d); document.documentElement.dataset.theme = d ? 'dark' : 'light';
-  }, []);
-  useEffect(() => { if (!loading && !user && !isPublic) router.replace('/login'); }, [loading, user, isPublic, router]);
-  const toggle = () => { const d = !dark; setDark(d); document.documentElement.dataset.theme = d ? 'dark' : 'light'; localStorage.setItem('theme', d ? 'dark' : 'light'); };
+    if (loading) return;
+    const next = encodeURIComponent(path + (typeof location !== 'undefined' ? location.search : ''));
+    if (!user && !isPublic && path !== '/mfa') router.replace('/login?next=' + next);
+    else if (needsMfa && path !== '/mfa') router.replace('/mfa?next=' + next);
+    else if (user && profile && !profile.onboarded && !needsMfa && path !== '/onboarding' && !path.startsWith('/auth')) router.replace('/onboarding');
+  }, [loading, user, profile, isPublic, needsMfa, path, router]);
+
+  const toggle = () => {
+    const d = !dark; setDark(d);
+    document.documentElement.dataset.theme = d ? 'dark' : 'light';
+    localStorage.setItem('theme', d ? 'dark' : 'light');
+  };
   const out = async () => { await supabase.auth.signOut(); router.replace('/'); };
-  return (
+  const reactivate = async () => { await supabase.rpc('reactivate_my_account'); await refresh(); };
+  const active = (n) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + '/'))
+    || (n.href === '/profile' && profile && path === '/u/' + profile.username);
+  const staff = profile && isStaffRole(profile.role);
+  const suspended = profile?.status === 'suspended' && profile.suspended_until && new Date(profile.suspended_until) > new Date();
+  const blocked = (!isPublic && !user) || (needsMfa && path !== '/mfa');
+
+  if (bare) {
+    return (
+      <div className="bare">
+        <a className="skip" href="#main">Skip to content</a>
+        <header className="bare-top">
+          <Link href="/" className="logo"><span className="logo-mark" aria-hidden="true" />HumindHub</Link>
+          <button className="icon-btn" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}><Icon name={dark ? 'sun' : 'moon'} /></button>
+        </header>
+        <main id="main">{!configured && <ConfigWarning />}{children}</main>
+      </div>
+    );
+  }
+
+  const navLinks = (
     <>
-      <header>
-        <div className="bar">
-          <Link href="/" className="logo">🌿 HumindHub</Link><span className="sp" />
-          <button onClick={toggle} aria-label="Toggle light or dark mode">{dark ? '☀' : '☾'}</button>
-          {user ? <>
-            {profile && <Link href={`/u/${profile.username}`} aria-label="My profile"><Avatar p={profile} size={30} /></Link>}
-            <button onClick={out}>Log out</button>
-          </> : <Link href="/login"><button className="pri">Log in</button></Link>}
-        </div>
-        <nav>
-          {NAV.map(([h, l]) => <Link key={h} href={h} className={path === h ? 'on' : ''}>{l}</Link>)}
-          {profile?.role === 'admin' && <Link href="/admin" className={path === '/admin' ? 'on' : ''}>Admin</Link>}
-        </nav>
-      </header>
-      <main>
-        {!configured && <div className="box err">Supabase is not configured. Copy .env.example to .env.local and add your project URL and anon key.</div>}
-        {!isPublic && !user ? <p>Loading…</p> : children}
-      </main>
-      <footer><Link href="/about">About, Privacy and Terms</Link> · <Link href="/help">Help</Link> · supporthumindhub@gmail.com</footer>
+      {NAV.map((n) => (
+        <Link key={n.href} href={n.href} className={'nav-item' + (active(n) ? ' on' : '')} aria-current={active(n) ? 'page' : undefined}>
+          <Icon name={n.icon} /><span>{n.label}</span>
+          {n.href === '/notifications' && unread > 0 && <span className="badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
+        </Link>
+      ))}
+      {staff && (
+        <Link href="/admin" className={'nav-item admin' + (path.startsWith('/admin') ? ' on' : '')}>
+          <Icon name="shield" /><span>Control Centre</span>
+        </Link>
+      )}
     </>
   );
+
+  return (
+    <div className="app">
+      <a className="skip" href="#main">Skip to content</a>
+      <aside className="side" aria-label="Main navigation">
+        <Link href="/" className="logo"><span className="logo-mark" aria-hidden="true" />HumindHub</Link>
+        <nav className="nav">{navLinks}</nav>
+        <div className="side-foot">
+          <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · <Link href="/guidelines">Guidelines</Link>
+        </div>
+      </aside>
+
+      <div className={'drawer' + (open ? ' open' : '')} aria-hidden={!open}>
+        <div className="drawer-bg" onClick={() => setOpen(false)} />
+        <nav className="drawer-panel nav" aria-label="Main navigation">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <span className="logo"><span className="logo-mark" aria-hidden="true" />HumindHub</span>
+            <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="close" /></button>
+          </div>
+          {navLinks}
+          <div className="side-foot"><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · <Link href="/guidelines">Guidelines</Link></div>
+        </nav>
+      </div>
+
+      <div className="main-col">
+        <header className="top">
+          <button className="icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><Icon name="menu" /></button>
+          <Link href="/" className="logo only-mobile"><span className="logo-mark" aria-hidden="true" />HumindHub</Link>
+          <Link href="/explore" className="top-search only-desktop"><Icon name="search" size={16} /> Search people, notes, stories…</Link>
+          <span className="sp" />
+          <button className="icon-btn" onClick={toggle} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}><Icon name={dark ? 'sun' : 'moon'} /></button>
+          {user ? (
+            <>
+              <Link href="/write" className="btn pri only-desktop"><Icon name="write" size={16} /> Write</Link>
+              {profile && <Link href={`/u/${profile.username}`} aria-label="My profile" className="top-av"><Avatar p={profile} size={32} /></Link>}
+              <Link href="/settings" className="icon-btn" aria-label="Settings"><Icon name="settings" /></Link>
+              <button className="icon-btn" onClick={out} aria-label="Log out"><Icon name="logout" /></button>
+            </>
+          ) : (
+            <>
+              <Link href="/login" className="btn">Log in</Link>
+              <Link href="/signup" className="btn pri">Join</Link>
+            </>
+          )}
+        </header>
+
+        <main id="main" className={path === '/' ? 'wide' : ''}>
+          {!configured && <ConfigWarning />}
+          {profile?.status === 'deactivated' && (
+            <div className="banner warn" role="status">Your account is deactivated and hidden from others.
+              <button className="pri" onClick={reactivate}>Reactivate my account</button></div>
+          )}
+          {suspended && (
+            <div className="banner warn" role="status">Your account is read-only until {fmtDate(profile.suspended_until)}.
+              <Link href="/settings?tab=moderation">See why or appeal</Link></div>
+          )}
+          {staff && aal?.current !== 'aal2' && !needsMfa && (
+            <div className="banner" role="status">You are {ROLES[profile.role]?.label}. Staff tools require two-factor authentication.
+              <Link href="/settings?tab=security">Set up 2FA</Link></div>
+          )}
+          {blocked || (loading && !isPublic) ? <div className="loading" aria-busy="true">Loading…</div> : children}
+        </main>
+
+        <footer className="foot">
+          <Link href="/about">About</Link> · <Link href="/guidelines">Community guidelines</Link> · <Link href="/privacy">Privacy</Link> ·{' '}
+          <Link href="/terms">Terms</Link> · <Link href="/copyright">Copyright</Link> · <Link href="/help">Help</Link>
+        </footer>
+      </div>
+
+      <nav className="bottom" aria-label="Quick navigation">
+        {NAV.filter((n) => QUICK.includes(n.href)).map((n) => (
+          <Link key={n.href} href={n.href} className={active(n) ? 'on' : ''} aria-label={n.label}>
+            <Icon name={n.icon} size={22} />
+            {n.href === '/notifications' && unread > 0 && <span className="dot" />}
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function ConfigWarning() {
+  return <div className="banner err">Supabase is not configured. Copy .env.example to .env.local and set the project URL and anon key.</div>;
 }
