@@ -44,6 +44,8 @@ button, input, select, textarea { font: inherit; color: inherit }
 .skip { position: absolute; left: -999px; top: 8px; z-index: 100; background: var(--sf-solid); padding: 8px 12px; border-radius: 8px }
 .skip:focus { left: 8px }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+ul.plain { list-style: none; margin: 0; padding: 0 }
+button.li { background: transparent; border: 0; border-bottom: 1px solid var(--bd); border-radius: 10px; font: inherit }
 hr { border: 0; border-top: 1px solid var(--bd); margin: 18px 0 }
 code, kbd { font-family: var(--mono); font-size: .9em }
 

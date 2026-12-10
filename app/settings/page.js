@@ -331,6 +331,14 @@ function AccountTab() {
         const paths = (data || []).filter((o) => o.id).map((o) => `${prefix}/${o.name}`);
         if (paths.length) await supabase.storage.from('media').remove(paths);
       }
+      // ...and files the user sent in conversations (private chat bucket, <conversation>/<user>/<file>).
+      const { data: convs } = await supabase.from('members').select('conversation_id').eq('user_id', user.id);
+      for (const c of convs || []) {
+        const prefix = `${c.conversation_id}/${user.id}`;
+        const { data } = await supabase.storage.from('chat').list(prefix, { limit: 1000 });
+        const paths = (data || []).filter((o) => o.id).map((o) => `${prefix}/${o.name}`);
+        if (paths.length) await supabase.storage.from('chat').remove(paths);
+      }
       const { error } = await supabase.rpc('delete_my_account', { p_confirm: 'DELETE' });
       if (error) throw error;
       await signOut('/?deleted=1');

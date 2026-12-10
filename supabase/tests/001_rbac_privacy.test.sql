@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(78);
+select plan(88);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -83,6 +83,35 @@ select is((select count(*)::int from messages where conversation_id = (select id
 select tests.as_user(tests.id('alice'));
 select throws_ok($$ update messages set conversation_id = gen_random_uuid() where user_id = tests.id('alice') $$, '42501', null,
                  'message conversation_id is not updatable');
+
+-- ---------- private attachments ----------
+select tests.as_user(tests.id('alice'));
+select lives_ok($$ insert into storage.objects (bucket_id, name, owner_id)
+                   select 'chat', id || '/' || tests.id('alice') || '/a.png', tests.id('alice')::text from dm $$,
+                'member uploads into own folder of the conversation');
+select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id)
+                    select 'chat', id || '/' || tests.id('bob') || '/b.png', tests.id('alice')::text from dm $$,
+                 '42501', null, 'member cannot upload into another member''s folder');
+select lives_ok($$ insert into messages (conversation_id, user_id, attachment_path, attachment_type, attachment_name, attachment_size)
+                   select id, tests.id('alice'), id || '/' || tests.id('alice') || '/a.png', 'image/png', 'a.png', 120 from dm $$,
+                'attachment-only message is allowed');
+select throws_ok($$ insert into messages (conversation_id, user_id, attachment_path, attachment_type, attachment_name, attachment_size)
+                    select id, tests.id('alice'), gen_random_uuid() || '/' || tests.id('alice') || '/a.png', 'image/png', 'a.png', 120 from dm $$,
+                 '23514', null, 'attachment must live in this conversation''s folder');
+select throws_ok($$ insert into messages (conversation_id, user_id, body) select id, tests.id('alice'), '' from dm $$,
+                 '23514', null, 'empty message without attachment is rejected');
+select tests.as_user(tests.id('bob'));
+select is((select count(*)::int from storage.objects where bucket_id = 'chat' and name like (select id::text from dm) || '/%'), 1,
+          'other member can see the attachment');
+select tests.as_user(tests.id('carol'));
+select throws_ok($$ insert into storage.objects (bucket_id, name, owner_id)
+                    select 'chat', id || '/' || tests.id('carol') || '/c.png', tests.id('carol')::text from dm $$,
+                 '42501', null, 'non-member cannot upload into the conversation');
+select is((select count(*)::int from storage.objects where bucket_id = 'chat'), 0, 'non-member sees no attachments');
+select tests.as_user(tests.id('super'), 'aal2');
+select is((select count(*)::int from storage.objects where bucket_id = 'chat'), 0, 'super admin sees no attachments');
+select tests.as_postgres();
+select is((select public from storage.buckets where id = 'chat'), false, 'chat bucket is private');
 
 -- ---------- 2FA gating of staff permissions ----------
 select tests.as_user(tests.id('admin'), 'aal1');
