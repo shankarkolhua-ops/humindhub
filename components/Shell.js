@@ -29,7 +29,7 @@ function useUnread(user) {
 }
 
 export default function Shell({ children }) {
-  const { user, profile, aal, loading, refresh } = useAuth();
+  const { user, profile, aal, loading, leaving, refresh, signOut } = useAuth();
   const path = usePathname() || '/';
   const router = useRouter();
   const [dark, setDark] = useState(true);
@@ -42,19 +42,19 @@ export default function Shell({ children }) {
   useEffect(() => { setDark(document.documentElement.dataset.theme !== 'light'); }, []);
   useEffect(() => { setOpen(false); }, [path]);
   useEffect(() => {
-    if (loading) return;
+    if (loading || leaving) return;
     const next = encodeURIComponent(path + (typeof location !== 'undefined' ? location.search : ''));
     if (!user && !isPublic && path !== '/mfa') router.replace('/login?next=' + next);
     else if (needsMfa && path !== '/mfa') router.replace('/mfa?next=' + next);
     else if (user && profile && !profile.onboarded && !needsMfa && path !== '/onboarding' && !path.startsWith('/auth')) router.replace('/onboarding');
-  }, [loading, user, profile, isPublic, needsMfa, path, router]);
+  }, [loading, leaving, user, profile, isPublic, needsMfa, path, router]);
 
   const toggle = () => {
     const d = !dark; setDark(d);
     document.documentElement.dataset.theme = d ? 'dark' : 'light';
     localStorage.setItem('theme', d ? 'dark' : 'light');
   };
-  const out = async () => { await supabase.auth.signOut(); router.replace('/'); };
+  const out = () => signOut('/');
   const reactivate = async () => { await supabase.rpc('reactivate_my_account'); await refresh(); };
   const active = (n) => (n.exact ? path === n.href : path === n.href || path.startsWith(n.href + '/'))
     || (n.href === '/profile' && profile && path === '/u/' + profile.username);

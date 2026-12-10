@@ -6,20 +6,20 @@ import { useAuth } from '../../lib/auth';
 import { safeNext } from '../../lib/forms';
 
 function Mfa() {
-  const { user, aal, loading, refresh } = useAuth();
+  const { user, aal, loading, leaving, refresh, signOut } = useAuth();
   const router = useRouter();
   const next = safeNext(useSearchParams().get('next'), '/');
   const [factors, setFactors] = useState([]); const [fid, setFid] = useState('');
   const [code, setCode] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (loading) return;
+    if (loading || leaving) return;
     if (!user) { router.replace('/login'); return; }
     if (aal && aal.current === 'aal2') { router.replace(next); return; }
     supabase.auth.mfa.listFactors().then(({ data }) => {
       const f = (data?.totp || []).filter((x) => x.status === 'verified');
       setFactors(f); setFid(f[0]?.id || '');
     });
-  }, [loading, user, aal, next, router]);
+  }, [loading, leaving, user, aal, next, router]);
   async function verify(e) {
     e.preventDefault(); setErr('');
     if (!/^\d{6}$/.test(code)) return setErr('Enter the 6-digit code from your authenticator app.');
@@ -29,7 +29,7 @@ function Mfa() {
     if (error) { setErr(/invalid/i.test(error.message) ? 'That code is not valid. Check the time on your device and try again.' : error.message); setCode(''); return; }
     await refresh(); router.replace(next);
   }
-  const out = async () => { await supabase.auth.signOut(); router.replace('/login'); };
+  const out = () => signOut('/login');
   return (
     <div className="auth">
       <h1>Two-factor verification</h1>

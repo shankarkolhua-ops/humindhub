@@ -311,14 +311,13 @@ function ModerationTab() {
 }
 
 function AccountTab() {
-  const { user, profile, refresh } = useAuth();
-  const router = useRouter();
+  const { user, profile, refresh, signOut } = useAuth();
   const [err, setErr] = useState(''); const [confirmText, setConfirmText] = useState(''); const [busy, setBusy] = useState(false);
   async function deactivate() {
     if (!confirm_('Deactivate your account? Your profile will be hidden until you log in and reactivate it.')) return;
     const { error } = await supabase.rpc('deactivate_my_account');
     if (error) return setErr(error.message);
-    await supabase.auth.signOut(); router.replace('/');
+    await signOut('/', 'global');
   }
   async function del() {
     setErr('');
@@ -334,8 +333,7 @@ function AccountTab() {
       }
       const { error } = await supabase.rpc('delete_my_account', { p_confirm: 'DELETE' });
       if (error) throw error;
-      await supabase.auth.signOut({ scope: 'local' });
-      router.replace('/?deleted=1');
+      await signOut('/?deleted=1');
     } catch (x) { setErr(x.message); setBusy(false); }
   }
   return (

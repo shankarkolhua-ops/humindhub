@@ -1,0 +1,108 @@
+// Test helpers: local Supabase admin API, SQL, Mailpit and TOTP. Local development stack only.
+const { execFileSync } = require('child_process');
+const { expect } = require('@playwright/test');
+const crypto = require('crypto');
+
+const API = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';
+const MAIL = process.env.MAILPIT_URL || 'http://127.0.0.1:54324';
+// Well-known service key of the *local* Supabase CLI stack (never a production secret).
+const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
+const DB = process.env.DB_URL || 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+const uid = () => crypto.randomBytes(4).toString('hex');
+
+async function createUser({ username, name, password = 'Passw0rd!x', confirmed = true }) {
+  const email = `${username}@e2e.test`;
+  const r = await fetch(`${API}/auth/v1/admin/users`, {
+    method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, email_confirm: confirmed, user_metadata: { username, name: name || username } }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error('createUser failed: ' + JSON.stringify(j));
+  return { id: j.id, email, password, username };
+}
+
+function sql(query) {
+  return execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-Atc', query], { encoding: 'utf8' }).trim();
+}
+
+// RFC 6238 TOTP (SHA-1, 30 s, 6 digits).
+function totp(secretB32, offset = 0) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secretB32.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(c).toString(2).padStart(5, '0');
+  const key = Buffer.from(bits.match(/.{8}/g).map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000 / 30) + offset));
+  const h = crypto.createHmac('sha1', key).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String(((h.readUInt32BE(o) & 0x7fffffff) % 1e6)).padStart(6, '0');
+}
+
+async function latestEmailLink(to, { subjectIncludes, timeout = 15000 } = {}) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const r = await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent('to:' + to)}`);
+    const j = await r.json();
+    const m = (j.messages || []).find((x) => !subjectIncludes || x.Subject.includes(subjectIncludes));
+    if (m) {
+      const full = await (await fetch(`${MAIL}/api/v1/message/${m.ID}`)).json();
+      const body = full.HTML || full.Text || '';
+      const link = body.match(/href="([^"]+)"/)?.[1] || body.match(/https?:\/\/\S+/)?.[0];
+      if (link) return link.replace(/&amp;/g, '&');
+    }
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  throw new Error('No email for ' + to);
+}
+async function latestEmailCode(to, timeout = 15000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const j = await (await fetch(`${MAIL}/api/v1/search?query=${encodeURIComponent('to:' + to)}`)).json();
+    if (j.messages?.length) {
+      const full = await (await fetch(`${MAIL}/api/v1/message/${j.messages[0].ID}`)).json();
+      const code = (full.Text || full.HTML || '').match(/\b(\d{6})\b/)?.[1];
+      if (code) return code;
+    }
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  throw new Error('No code email for ' + to);
+}
+
+async function login(page, user, { totpSecret } = {}) {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password').fill(user.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  if (totpSecret) {
+    await page.waitForURL(/\/mfa/);
+    await page.getByLabel('Code').fill(totp(totpSecret));
+    await page.getByRole('button', { name: 'Verify' }).click();
+  }
+  await page.waitForURL((u) => !/\/(login|mfa)/.test(u.pathname));
+}
+
+// Log out ends with a full page load (nothing of the previous user stays in memory); wait for it.
+async function logout(page) {
+  const loaded = page.waitForEvent('load');
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await loaded;
+  await expect(page.getByRole('link', { name: 'Log in' }).first()).toBeVisible();
+}
+
+// Enrol TOTP through the real Settings UI; returns the secret.
+async function enableTotp(page) {
+  await page.goto('/settings?tab=security');
+  await page.getByRole('button', { name: 'Turn on 2FA' }).click();
+  const secret = (await page.getByTestId('totp-secret').textContent()).trim();
+  await page.getByLabel('2. Enter the 6-digit code it shows').fill(totp(secret));
+  await page.getByRole('button', { name: 'Verify and turn on' }).click();
+  await page.getByText('Two-factor authentication is on.').waitFor();
+  return secret;
+}
+
+// The app's own alerts (Next.js also renders an empty role="alert" route announcer).
+const alertBox = (page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
+
+module.exports = { alertBox, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp };
