@@ -4,6 +4,7 @@ import { CARD_COLS, authorName } from '../../lib/stories';
 import StoryCard from '../../components/story/StoryCard';
 import ForYou from '../../components/story/ForYou';
 import StorySearch from '../../components/story/StorySearch';
+import { mediaUrl } from '../../lib/urls';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Stories', description: 'Original articles, essays, research and creative writing by the HumindHub community.' };
@@ -36,7 +37,7 @@ export default async function Stories() {
         <section aria-labelledby="picks"><h2 id="picks">Editor’s picks</h2>
           <div className="grid">{picks.data.map((s) => (
             <Link key={s.id} href={`/stories/${s.slug}`} className="pick">
-              {s.cover_url ? <img src={s.cover_url} alt="" loading="lazy" /> : <div style={{ aspectRatio: '16/9', background: 'var(--grad)', opacity: .35 }} />}
+              {mediaUrl(s.cover_url) ? <img src={mediaUrl(s.cover_url)} alt="" loading="lazy" /> : <div style={{ aspectRatio: '16/9', background: 'var(--grad)', opacity: .35 }} />}
               <div className="in"><span className="tag vi">{catMap[s.category]}</span><h3>{s.title}</h3><div className="small">{authorName(s.author)} · {s.reading_minutes} min read</div></div>
             </Link>))}</div>
         </section>

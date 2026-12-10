@@ -1,5 +1,5 @@
 // Runs in the "mobile" project (Pixel 7 emulation). See playwright.config.js.
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { uid, createUser, login, sql } = require('./helpers');
 
 // Page-level sideways scrolling, plus any element sticking out past the right edge that is not inside a

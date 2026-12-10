@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { alertBox, uid, createUser, login, sql, userToken, storagePut } = require('./helpers');
 
 // 1×1 PNG.

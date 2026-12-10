@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { uid, createUser, login, enableTotp, sql, alertBox } = require('./helpers');
 
 const API = process.env.SUPABASE_URL || 'http://127.0.0.1:54321';

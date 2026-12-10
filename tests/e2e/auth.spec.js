@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { alertBox, uid, createUser, latestEmailLink, login, logout, enableTotp, totp, sql } = require('./helpers');
 
 test('sign up → verify email → log in → log out', async ({ page }) => {

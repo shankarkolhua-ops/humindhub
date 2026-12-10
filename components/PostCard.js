@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { STATUS, ago } from '../lib/config';
+import { mediaUrl } from '../lib/urls';
 import Avatar from './Avatar';
 import ReportDialog from './ReportDialog';
 
@@ -36,6 +37,7 @@ export default function PostCard({ post, user, marked, onChange }) {
     if (error) setErr(error.message); else { onChange(); if (type === 'comment') loadComments(); }
   };
   const t = post.media_type || '';
+  const media = mediaUrl(post.media_url); // never a raw API value: see lib/urls.js
   return (
     <article className="card">
       <div className="meta row">
@@ -50,10 +52,10 @@ export default function PostCard({ post, user, marked, onChange }) {
           : <span className="tag">{STATUS[post.status]}</span>)}
       </div>
       <h3>{post.title}</h3><p>{post.body}</p>
-      {post.media_url && (t.startsWith('image/') ? <img className="pic" src={post.media_url} alt={post.media_name || ''} loading="lazy" />
-        : t.startsWith('video/') ? <video className="pic" src={post.media_url} controls preload="metadata" />
-        : t.startsWith('audio/') ? <audio src={post.media_url} controls preload="metadata" />
-        : <a href={post.media_url} target="_blank" rel="noopener noreferrer">📎 {post.media_name || 'Download file'}</a>)}
+      {media && (t.startsWith('image/') ? <img className="pic" src={media} alt={post.media_name || ''} loading="lazy" />
+        : t.startsWith('video/') ? <video className="pic" src={media} controls preload="metadata" />
+        : t.startsWith('audio/') ? <audio src={media} controls preload="metadata" />
+        : <a href={media} target="_blank" rel="noopener noreferrer">📎 {post.media_name || 'Download file'}</a>)}
       <div className="row">
         <button aria-pressed={liked} onClick={() => run(liked ? supabase.from('likes').delete().match({ post_id: post.id, user_id: user.id }) : supabase.from('likes').insert({ post_id: post.id, user_id: user.id }))}>{liked ? '♥' : '♡'} {post.likes.length}</button>
         <button onClick={toggleComments} aria-expanded={open}>💬 {post.comments?.[0]?.count ?? 0}</button>

@@ -1,4 +1,4 @@
-const { test, expect } = require('@playwright/test');
+const { test, expect } = require('./fixtures');
 const { alertBox, uid, createUser, login, sql } = require('./helpers');
 
 // Smallest valid-looking PDF header is enough: storage checks the declared type, the app shows a link.

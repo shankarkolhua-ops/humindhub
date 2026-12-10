@@ -11,11 +11,17 @@ import { Placeholder, CharacterCount } from '@tiptap/extensions';
 import { supabase, uploadMedia, logEvent } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { StoryBody, safeHref, youtubeId } from '../../lib/storyRender';
+import { mediaUrl } from '../../lib/urls';
 import Icon from '../Icon';
 
 const META = ['category', 'tags', 'seo_title', 'seo_description', 'ai_disclosure', 'original_confirmed', 'canonical_url', 'allow_comments', 'cover_url'];
 const COLS = 'id,user_id,slug,title,subtitle,content,status,updated_at,word_count,' + META.join(',');
 const AUTOSAVE_MS = 1500;
+// Pasted HTML can carry pictures hosted elsewhere. They would never be published (lib/urls.js) and the
+// CSP blocks them anyway, so drop them on paste rather than show a broken image. Upload is the way in.
+const StoryImage = Image.extend({
+  parseHTML() { return [{ tag: 'img[src]', getAttrs: (el) => (mediaUrl(el.getAttribute('src')) ? null : false) }]; },
+});
 
 export default function Editor({ id }) {
   const { user } = useAuth();
@@ -40,7 +46,7 @@ export default function Editor({ id }) {
         link: { openOnClick: false, autolink: true, protocols: ['http', 'https', 'mailto'], defaultProtocol: 'https',
           isAllowedUri: (url) => !!safeHref(url) },
       }),
-      Image.configure({ inline: false, allowBase64: false }),
+      StoryImage.configure({ inline: false, allowBase64: false }),
       Table.configure({ resizable: false }), TableRow, TableHeader, TableCell,
       Youtube.configure({ nocookie: true, controls: true, modestBranding: true }),
       Placeholder.configure({ placeholder: 'Tell your story…' }),
@@ -235,7 +241,7 @@ export default function Editor({ id }) {
           <span className="tag">Preview</span>
           <h1 style={{ fontFamily: 'var(--serif)' }}>{title || 'Untitled'}</h1>
           {subtitle && <p className="sub muted" style={{ fontFamily: 'var(--serif)', fontSize: '1.25rem' }}>{subtitle}</p>}
-          {meta.cover_url && <img className="cover-img" src={meta.cover_url} alt="" />}
+          {mediaUrl(meta.cover_url) && <img className="cover-img" src={mediaUrl(meta.cover_url)} alt="" />}
           <StoryBody doc={editor.getJSON()} />
         </div>
       ) : (
@@ -283,7 +289,7 @@ export default function Editor({ id }) {
           <div className="modal" style={{ width: 'min(640px, 100%)' }}>
             <h2 id="pub-title">{status === 'published' ? 'Update published story' : 'Ready to publish?'}</h2>
             <label>Cover image</label>
-            {meta.cover_url && <img src={meta.cover_url} alt="" style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 10 }} />}
+            {mediaUrl(meta.cover_url) && <img src={mediaUrl(meta.cover_url)} alt="" style={{ width: '100%', maxHeight: 180, objectFit: 'cover', borderRadius: 10 }} />}
             <div className="row"><button type="button" onClick={() => coverRef.current?.click()}><Icon name="image" size={16} /> {meta.cover_url ? 'Change cover' : 'Upload cover'}</button>
               {meta.cover_url && <button type="button" className="ghost" onClick={() => setMeta((m) => ({ ...m, cover_url: null }))}>Remove</button>}</div>
             <input ref={coverRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setCover(f); }} />

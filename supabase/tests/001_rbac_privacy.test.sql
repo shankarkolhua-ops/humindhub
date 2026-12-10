@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(88);
+select plan(96);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -237,6 +237,35 @@ select is((select views || '/' || reads from stories where id = (select id from 
 select tests.as_user(tests.id('carol'));
 select is((select count(*)::int from story_stats_daily), 0, 'non-authors cannot read story stats');
 select is((select count(*)::int from reading_history), 0, 'reading history is private');
+
+-- ---------- user-supplied media URLs ----------
+-- Only files in the owner's own folder of the public media bucket (no javascript:, no third-party trackers).
+select tests.as_user(tests.id('bob'));
+select throws_ok(format($q$ insert into posts (user_id, kind, category, title, body, media_url, media_type, media_name)
+  values (%L, 'talk', 'AI', 'XSS try', 'javascript link attempt', 'javascript:alert(document.domain)', 'application/pdf', 'x.pdf') $q$,
+  tests.id('bob')), '23514', 'new row for relation "posts" violates check constraint "posts_media_url_check"', 'javascript: media URL is rejected');
+select throws_ok(format($q$ insert into posts (user_id, kind, category, title, body, media_url, media_type)
+  values (%L, 'talk', 'AI', 'Pixel try', 'third-party image attempt', 'https://tracker.example/p.gif', 'image/gif') $q$,
+  tests.id('bob')), '23514', 'new row for relation "posts" violates check constraint "posts_media_url_check"', 'third-party media URL is rejected');
+select throws_ok(format($q$ insert into posts (user_id, kind, category, title, body, media_url, media_type)
+  values (%L, 'talk', 'AI', 'Foreign file', 'someone else''s upload', %L, 'image/png') $q$,
+  tests.id('bob'), 'http://127.0.0.1:54321/storage/v1/object/public/media/' || tests.id('alice') || '/files/1-a.png'),
+  '23514', 'new row for relation "posts" violates check constraint "posts_media_url_check"', 'media URL in another user''s folder is rejected');
+select throws_ok(format($q$ insert into posts (user_id, kind, category, title, body, media_url, media_type)
+  values (%L, 'talk', 'AI', 'Traversal', 'path traversal attempt', %L, 'image/png') $q$,
+  tests.id('bob'), 'http://127.0.0.1:54321/storage/v1/object/public/media/' || tests.id('bob') || '/../' || tests.id('alice') || '/a.png'),
+  '23514', 'new row for relation "posts" violates check constraint "posts_media_url_check"', 'dot-dot path segments are rejected');
+select lives_ok(format($q$ insert into posts (user_id, kind, category, title, body, media_url, media_type, media_name)
+  values (%L, 'talk', 'AI', 'Own upload', 'attachment in own folder', %L, 'application/pdf', 'notes.pdf') $q$,
+  tests.id('bob'), 'https://abc.supabase.co/storage/v1/object/public/media/' || tests.id('bob') || '/files/1796-notes.pdf'),
+  'upload URL in own folder is accepted');
+select throws_ok($$ update profiles set avatar_url = 'https://tracker.example/pixel.gif?u=1' where id = tests.id('bob') $$,
+  '23514', 'new row for relation "profiles" violates check constraint "profiles_avatar_url_check"', 'third-party avatar URL is rejected');
+select lives_ok(format($q$ update profiles set avatar_url = %L where id = %L $q$,
+  'http://127.0.0.1:54321/storage/v1/object/public/media/' || tests.id('bob') || '/avatar/1-me.png', tests.id('bob')),
+  'own avatar upload URL is accepted');
+select throws_ok(format($q$ insert into stories (user_id, title, cover_url) values (%L, 'Cover try', 'https://tracker.example/c.png') $q$,
+  tests.id('bob')), '23514', 'new row for relation "stories" violates check constraint "stories_cover_url_check"', 'third-party story cover is rejected');
 
 -- ---------- privacy access workflow ----------
 select tests.as_user(tests.id('super'), 'aal2');
