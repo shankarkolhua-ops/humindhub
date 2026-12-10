@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth, isStaffRole, ROLES } from '../lib/auth';
 import { supabase, configured } from '../lib/supabase';
@@ -41,6 +41,10 @@ export default function Shell({ children }) {
 
   useEffect(() => { setDark(document.documentElement.dataset.theme !== 'light'); }, []);
   useEffect(() => { setOpen(false); }, [path]);
+  // Menu drawer: focus moves into it when opened and back to the menu button when closed.
+  const menuRef = useRef(null); const closeRef = useRef(null);
+  useEffect(() => { if (open) closeRef.current?.focus(); }, [open]);
+  const closeMenu = () => { setOpen(false); menuRef.current?.focus(); };
   useEffect(() => {
     if (loading || leaving) return;
     const next = encodeURIComponent(path + (typeof location !== 'undefined' ? location.search : ''));
@@ -102,12 +106,12 @@ export default function Shell({ children }) {
         </div>
       </aside>
 
-      <div className={'drawer' + (open ? ' open' : '')} aria-hidden={!open}>
-        <div className="drawer-bg" onClick={() => setOpen(false)} />
-        <nav className="drawer-panel nav" aria-label="Main navigation">
+      <div className={'drawer' + (open ? ' open' : '')} onKeyDown={(e) => e.key === 'Escape' && closeMenu()}>
+        <div className="drawer-bg" onClick={closeMenu} />
+        <nav className="drawer-panel nav" aria-label="Main navigation" id="drawer">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="logo"><span className="logo-mark" aria-hidden="true" />HumindHub</span>
-            <button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close menu"><Icon name="close" /></button>
+            <button ref={closeRef} className="icon-btn" onClick={closeMenu} aria-label="Close menu"><Icon name="close" /></button>
           </div>
           {navLinks}
           <div className="side-foot"><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · <Link href="/guidelines">Guidelines</Link></div>
@@ -116,7 +120,7 @@ export default function Shell({ children }) {
 
       <div className="main-col">
         <header className="top">
-          <button className="icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}><Icon name="menu" /></button>
+          <button ref={menuRef} className="icon-btn only-mobile" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} aria-controls="drawer"><Icon name="menu" /></button>
           <Link href="/" className="logo only-mobile"><span className="logo-mark" aria-hidden="true" />HumindHub</Link>
           <Link href="/explore" className="top-search only-desktop"><Icon name="search" size={16} /> Search people, notes, stories…</Link>
           <span className="sp" />

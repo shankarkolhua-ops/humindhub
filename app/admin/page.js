@@ -73,9 +73,10 @@ function Overview() {
   const [days, setDays] = useState(30);
   const [ov, reload] = useRpc('admin_overview', {}, []);
   const [gr] = useRpc('admin_growth', { p_days: days }, [days]);
-  const [health, setHealth] = useState(null);
+  const [health, setHealth] = useState(null); const [catNames, setCatNames] = useState({});
   const ping = useCallback(() => fetch('/api/health', { cache: 'no-store' }).then((r) => r.json()).then(setHealth).catch(() => setHealth({ ok: false })), []);
   useEffect(() => { ping(); const t = setInterval(() => { ping(); reload(); }, 30000); return () => clearInterval(t); }, [ping, reload]);
+  useEffect(() => { supabase.from('story_categories').select('slug,name').then(({ data }) => setCatNames(Object.fromEntries((data || []).map((c) => [c.slug, c.name])))); }, []);
   const o = ov.data; const g = gr.data || [];
   if (ov.error) return <Err e={ov.error} />;
   if (!o) return <p className="small">Loading…</p>;
@@ -144,7 +145,7 @@ function Overview() {
             <tbody>{o.top_post_categories_30d.map((x) => <tr key={x.kind + x.category}><td>{x.kind}</td><td>{x.category}</td><td>{fmtNum(x.posts)}</td></tr>)}</tbody></table> : <p className="small">No posts in the last 30 days.</p>}</div>
         <div className="box"><h3>Story categories</h3>
           {o.top_story_categories.length ? <table className="t"><thead><tr><th>Category</th><th>Stories</th><th>Reads</th></tr></thead>
-            <tbody>{o.top_story_categories.map((x) => <tr key={x.category}><td>{x.category}</td><td>{fmtNum(x.stories)}</td><td>{fmtNum(x.reads)}</td></tr>)}</tbody></table> : <p className="small">No published stories yet.</p>}
+            <tbody>{o.top_story_categories.map((x) => <tr key={x.category}><td>{catNames[x.category] || x.category}</td><td>{fmtNum(x.stories)}</td><td>{fmtNum(x.reads)}</td></tr>)}</tbody></table> : <p className="small">No published stories yet.</p>}
           {o.top_tags.length > 0 && <div className="row" style={{ marginTop: 8 }}>{o.top_tags.map((t) => <span key={t.tag} className="tag vi">#{t.tag} · {t.stories}</span>)}</div>}</div>
         <div className="box"><h3>Storage</h3>
           {o.storage.length ? <table className="t"><thead><tr><th>Bucket</th><th>Files</th><th>Size</th></tr></thead>
