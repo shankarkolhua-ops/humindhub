@@ -1,6 +1,6 @@
 # HumindHub — progress checklist
 
-Branch `claude/tender-davinci-vxqrjs`, 2026-12-10. A feature is marked done only when it is built
+Branch `claude/tender-davinci-vxqrjs`, 2026-12-12. A feature is marked done only when it is built
 **and** an automated test exercises it.
 
 | Mark | Meaning |
@@ -14,19 +14,42 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-10. A feature is marked done only
 
 | Check | Result |
 |---|---|
-| `npm run db:reset` — all 13 migrations from an empty database | applies cleanly |
-| `npm run test:db` — pgTAP | **103 / 103 pass** |
-| `npm run test:e2e` — Playwright, production build | **22 / 22 pass** (19 desktop, 3 Pixel 7) |
+| `npm run db:reset` — all 14 migrations from an empty database | applies cleanly |
+| `npm run test:db` — pgTAP | **111 / 111 pass** |
+| `npm run test:e2e` — Playwright, production build | **27 / 27 pass** (24 desktop, 3 Pixel 7) |
 | Content-Security-Policy | every e2e test also fails on any CSP violation in any page it opens |
 | `next build` | compiles; every route dynamic (per-request CSP nonce) |
 | `next dev` under the CSP | pages hydrate, login works, no violations (manual smoke script) |
 
 ## Phase 1 — Setup and design system
 - ✅ E2E Next.js 14 App Router + Supabase local stack (`npm run db:start`), env template, scripts.
-- ✅ E2E Design tokens, dark theme, responsive layout: no sideways scrolling on 11 public and 18
+- ✅ E2E Design tokens, dark theme, responsive layout: no sideways scrolling on 16 visitor and 18
   member routes on a Pixel 7 and on 5 public routes at 360 px; 44 px tap targets in the bottom bar; accessible drawer (focus moves in and
   back, Escape closes, hidden from the accessibility tree when closed).
 - 🟡 Light/dark toggle (stored in localStorage, applied before first paint) — not asserted.
+
+## Open reading — no login wall (2026-12-12)
+- ✅ E2E Visitors read Home, Learn, Notes, Environment, Discussions, Stories and story pages, Study
+  Groups, Explore search and public profiles (stories and posts) without an account, and are never
+  sent to the login page.
+- ✅ E2E Like, save, report, reply, follow, recommend, join or create a group: visitors get a "Join
+  HumindHub to …" dialog (focus kept inside, Escape closes and returns focus) and nothing is written.
+  Logging in from the dialog returns to the same page, where the action then works.
+- ✅ E2E Account pages (write, editor, messages, notifications, settings, profile, library, Control
+  Centre) show a join card in place and make no requests for private data.
+- ✅ E2E The menu and the phone bar show visitors reading sections only (Write, Messages,
+  Notifications, Profile appear after logging in).
+- ✅ E2E Members-only authors appear to visitors as "A member" / "HumindHub member", with no name,
+  photo or profile link; signed-in members still see them.
+- ✅ E2E + DB The API gives visitors public content only: removed posts, drafts and members-only
+  profiles return nothing; the group directory (`group_directory()`, now open to visitors, migration
+  1200) lists public groups without member details; writes are refused.
+- ✅ E2E Profile pages tell search engines not to index them (`noindex`); story pages do not.
+- 🟡 Visitors can report harmful content through the Help page form (new "Report harmful content"
+  category, linked from the join dialog's report variant); the category itself is not asserted.
+- No sample content anywhere: a fresh database has no people, posts or stories, only the three
+  starter study rooms from the original schema (General, Study help, Environment). Home-page figures
+  appear only when they are above zero. The website preview was rebuilt from an empty database.
 
 ## Phase 2 — Homepage and 3D interface
 - ✅ E2E Homepage renders for visitors and members (mobile + desktop runs).
@@ -40,7 +63,8 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-10. A feature is marked done only
 - ✅ E2E Username availability check while typing; reserved names refused (✅ DB).
 - ✅ E2E Wrong password: one generic message, no hint which field was wrong.
 - ✅ E2E Forgot password → email link → new password works, old one fails.
-- ✅ E2E Protected pages redirect to login and back.
+- ✅ E2E No login wall: account pages show a join card in place (no redirect); logging in from it
+  returns to the page.
 - ✅ E2E TOTP 2FA: enrol, login then requires a code, aal1 sessions bounced to `/mfa`.
 - ✅ DB Once 2FA is on, a password-only (aal1) session reads and writes nothing of that user.
 - ✅ E2E Active sessions listed; ✅ E2E data export (JSON download).
@@ -58,9 +82,9 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-10. A feature is marked done only
   own role, moderators cannot ban or suspend beyond 30 days).
 - ✅ DB Append-only audit log (update/delete/truncate refused) — also checked through the UI (✅ E2E).
 - ✅ DB Suspension = read-only account; ban also blocks sign-in at the auth layer.
-- ✅ DB Visitors (anon role) cannot read messages, memberships, notifications, reports, the audit log
-  or reading history, nor call personal recommendations (9 more private tables are revoked the same
-  way in migration 1000 without a dedicated assertion).
+- ✅ DB Visitors (anon role) cannot read messages, memberships, conversations, notifications, reports,
+  the audit log, reading history, saved posts or stories, or support tickets; cannot post, join groups
+  or call personal recommendations. ✅ E2E The same through the REST API for 12 private tables.
 - ✅ DB User-supplied media URLs must be files in the owner's folder of the `media` bucket.
 - 🟡 Per-user rate limits (posts, comments, messages, stories, reports) — triggers exist, not tested.
 
@@ -145,10 +169,14 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-10. A feature is marked done only
 2. Revoked sessions keep working until their access token expires (≤ 1 h).
 3. No CAPTCHA; per-user rate limits only. No MFA recovery codes.
 4. Anonymous story views can be inflated (de-duplication for visitors is per browser session).
-5. Signed chat links are bearer links for an hour.
-6. Storage checks the declared MIME type, not the file's content.
-7. Videos and documents keep their metadata (phone videos can contain GPS).
-8. Realtime delete events reveal deleted message IDs (not content) to conversation members.
-9. Profile pages are client-rendered (weak SEO); post categories are hard-coded.
-10. Every page is rendered per request (cost of the nonce CSP); no CDN caching of HTML.
-11. No background jobs (e.g. purge of deleted media, digest emails), no backups visible in-app.
+5. Likes and follows are readable by anyone through the API (user IDs, not names). Now that reading
+   is open, consider exposing counts only.
+6. Visitors report harmful content by the Help form (it arrives as a support ticket), not in the
+   moderation queue.
+7. Signed chat links are bearer links for an hour.
+8. Storage checks the declared MIME type, not the file's content.
+9. Videos and documents keep their metadata (phone videos can contain GPS).
+10. Realtime delete events reveal deleted message IDs (not content) to conversation members.
+11. Profile pages are client-rendered (weak SEO); post categories are hard-coded.
+12. Every page is rendered per request (cost of the nonce CSP); no CDN caching of HTML.
+13. No background jobs (e.g. purge of deleted media, digest emails), no backups visible in-app.

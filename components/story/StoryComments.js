@@ -6,6 +6,7 @@ import { useAuth } from '../../lib/auth';
 import { ago } from '../../lib/config';
 import Avatar from '../Avatar';
 import ReportDialog from '../ReportDialog';
+import { JoinLine } from '../JoinPrompt';
 
 export default function StoryComments({ storyId, authorId, allow }) {
   const { user, profile, can } = useAuth();
@@ -37,7 +38,7 @@ export default function StoryComments({ storyId, authorId, allow }) {
   const replies = (id) => (rows || []).filter((c) => c.parent_id === id);
   const C = ({ c, isReply }) => (
     <div className={isReply ? 'cm' : ''} style={{ marginTop: 12 }}>
-      <div className="byline"><Avatar p={c.profiles} size={24} /><Link href={`/u/${c.profiles?.username}`}>{c.profiles?.name || 'Member'}</Link>
+      <div className="byline"><Avatar p={c.profiles} size={24} />{c.profiles ? <Link href={`/u/${c.profiles.username}`}>{c.profiles.name}</Link> : <span>A member</span>}
         {c.user_id === authorId && <span className="tag">Author</span>}<span className="small">{ago(c.created_at)}{c.edited_at ? ' · edited' : ''}</span>
         {c.hidden && <span className="tag dg">Hidden by moderators</span>}</div>
       <p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 2px 34px' }}>{c.body}</p>
@@ -59,10 +60,10 @@ export default function StoryComments({ storyId, authorId, allow }) {
             <textarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Share a thoughtful response…" aria-label="Your response" />
             <button className="pri" disabled={busy || !text.trim()}>{busy ? 'Posting…' : 'Respond'}</button>
           </form>) : <p className="small">Your account can’t post responses right now.</p>
-      ) : <p className="small"><Link href="/login">Log in</Link> to respond.</p>}
+      ) : <JoinLine what="respond" />}
       {err && <div className="err">{err}</div>}
       {rows === null ? <p className="small">Loading…</p> : top.map((c) => <div key={c.id}><C c={c} />{replies(c.id).map((r) => <C key={r.id} c={r} isReply />)}</div>)}
-      {report && <ReportDialog type="story_comment" id={report} userId={user.id} onClose={() => setReport(null)} />}
+      {report && user && <ReportDialog type="story_comment" id={report} userId={user.id} onClose={() => setReport(null)} />}
     </section>
   );
 }

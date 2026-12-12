@@ -34,6 +34,11 @@ Key decisions:
   enables 2FA, a password-only session can read or write nothing of theirs (restrictive RLS).
 - **No private-message access for staff.** No policy or function exposes message bodies to any
   role. Admin analytics are counts only. Sensitive access is a recorded two-person workflow.
+- **Reading is open; writing needs an account.** Visitors read every section (feeds, notes, stories,
+  public profiles, the study-group directory, search) without logging in. Actions open a "join or
+  log in" dialog, and account pages (write, messages, notifications, settings, library, Control
+  Centre) show a join card in place; nobody is redirected to the login page. RLS decides what a
+  visitor can read: public content only, never messages, memberships or private groups.
 - **Moderation is reversible and audited.** Content is hidden/removed, never hard-deleted by
   staff; appeals are reviewed by a different staff member and auto-restore on overturn.
 - **Stories are stored as structured JSON** (TipTap/ProseMirror) and rendered by an allow-list
@@ -118,10 +123,10 @@ code; the **Control Centre** appears in the navigation.
 ## 3. Testing
 
 ```bash
-npm run test:db                          # 103 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
+npm run test:db                          # 111 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
                                          #   stories, private chat files, media-URL constraints, visitor access
 npm run build && npm start               # in one terminal
-npm run test:e2e                         # 22 end-to-end tests (Playwright: 19 desktop + 3 mobile)
+npm run test:e2e                         # 27 end-to-end tests (Playwright: 24 desktop + 3 mobile)
 ```
 
 Playwright uses its own Chromium (`npx playwright install chromium` once, if it is not installed).

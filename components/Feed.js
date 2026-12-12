@@ -4,27 +4,30 @@ import { supabase, uploadMedia } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { KINDS } from '../lib/config';
 import PostCard from './PostCard';
+import { JoinCard } from './JoinPrompt';
 
 const DOC = /^(application\/|text\/plain)/;
 
 // Shared feed for Learn, Notes (Learn posts that are notes or carry a document), Environment, Discussions.
 export default function Feed({ kind, notes = false, title, intro }) {
   const K = KINDS[kind];
-  const { user, profile } = useAuth();
+  const { user, profile, loading } = useAuth();
   const [posts, setPosts] = useState(null);
   const [marks, setMarks] = useState([]);
   const [q, setQ] = useState(''); const [cat, setCat] = useState(notes ? '' : '');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const [formOpen, setFormOpen] = useState(false);
 
   const load = useCallback(async () => {
-    if (!K || !user) return;
+    // Open to visitors. Wait for auth so members get one load that includes their own items.
+    if (!K || loading) return;
     let query = supabase.from('posts').select('*, profiles!posts_user_id_fkey(username,name,avatar_url), likes(user_id), comments(count)').eq('kind', kind);
     if (notes) query = query.or('category.eq.Notes,media_type.like.application/*,media_type.eq.text/plain');
     const { data, error } = await query.order('created_at', { ascending: false }).limit(100);
     if (error) setErr(error.message); else setPosts(data);
+    if (!user) { setMarks([]); return; }
     const { data: b } = await supabase.from('bookmarks').select('post_id').eq('user_id', user.id);
     setMarks((b || []).map((x) => x.post_id));
-  }, [K, kind, notes, user]);
+  }, [K, kind, notes, user, loading]);
   useEffect(() => { load(); }, [load]);
 
   async function publish(e) {
@@ -68,7 +71,8 @@ export default function Feed({ kind, notes = false, title, intro }) {
             <button className="pri" disabled={busy}>{busy ? 'Publishing…' : 'Publish'}</button>
           </form>
         </details>
-      ) : profile && <div className="banner warn">Your account can’t post right now.</div>}
+      ) : profile ? <div className="banner warn">Your account can’t post right now.</div>
+        : !user && !loading && <JoinCard compact title={notes ? 'Share your notes' : kind === 'env' ? 'Report a problem near you' : 'Post a question or resource'} text="Reading is open to everyone. Join free or log in to post." />}
       <div className="row"><input placeholder="Filter this page…" aria-label="Filter posts" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 2, minWidth: 200 }} />
         {!notes && <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by category" style={{ flex: 1, minWidth: 160 }}><option value="">All categories</option>{K.cats.map((c) => <option key={c}>{c}</option>)}</select>}</div>
       {err && !formOpen && <div className="err">{err}</div>}

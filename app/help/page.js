@@ -32,9 +32,9 @@ export default function Help() {
     <>
       <h1>Help &amp; Support</h1>
       {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
-      <div className="box"><h3>Contact us</h3>
+      <div className="box" id="contact"><h3>Contact us</h3>
         <form onSubmit={submit}>
-          <select name="category">{['Technical issue', 'Account', 'Account recovery (lost 2FA device)', 'Ban appeal', 'Copyright report', 'Privacy request', 'Feature suggestion', 'General feedback'].map((c) => <option key={c}>{c}</option>)}</select>
+          <select name="category" aria-label="Category">{['Technical issue', 'Report harmful content', 'Account', 'Account recovery (lost 2FA device)', 'Ban appeal', 'Copyright report', 'Privacy request', 'Feature suggestion', 'General feedback'].map((c) => <option key={c}>{c}</option>)}</select>
           <input name="email" type="email" placeholder="Your email" required />
           <input name="subject" placeholder="Subject" maxLength={100} required />
           <textarea name="message" rows={4} maxLength={2000} placeholder="How can we help?" required />

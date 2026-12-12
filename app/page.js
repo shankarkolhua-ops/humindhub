@@ -67,7 +67,7 @@ export default async function Home() {
         <div className="box"><h2 id="trust"><Icon name="lock" /> Built on trust</h2>
           <ul className="small" style={{ lineHeight: 1.9 }}>
             <li>Private messages are visible only to the people in the conversation — no staff role can open them.</li>
-            <li>Two-factor authentication for every member, required for staff.</li>
+            <li>Two-factor authentication available to every member, and required for staff.</li>
             <li>Every administrative action is permanently recorded in an audit log.</li>
             <li>Download all your data or delete your account at any time.</li>
             <li>We never show your email, location or activity times to other members.</li>

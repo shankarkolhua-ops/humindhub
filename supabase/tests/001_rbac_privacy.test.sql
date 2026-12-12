@@ -2,7 +2,7 @@
 -- Run: npx supabase test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(103);
+select plan(111);
 
 -- ---------- helpers ----------
 create schema tests;
@@ -268,7 +268,20 @@ select throws_ok(format($q$ insert into stories (user_id, title, cover_url) valu
   tests.id('bob')), '23514', 'new row for relation "stories" violates check constraint "stories_cover_url_check"', 'third-party story cover is rejected');
 
 -- ---------- visitors (anon role) ----------
+select tests.as_postgres();
+insert into conversations (name, is_group, is_public, created_by) values
+  ('Visitor test public', true, true, tests.id('bob')), ('Visitor test private', true, false, tests.id('bob'));
+insert into members (conversation_id, user_id) select id, tests.id('bob') from conversations where name like 'Visitor test %';
 select tests.as_anon();
+select is((select count(*)::int from group_directory() where name = 'Visitor test public' and not is_member), 1, 'visitors see public groups in the directory');
+select is((select count(*)::int from group_directory() where name = 'Visitor test private'), 0, 'visitors never see private groups');
+select throws_ok($$ select 1 from conversations limit 1 $$, '42501', null, 'visitors cannot read conversations directly');
+select throws_ok($$ select join_group('00000000-0000-0000-0000-000000000000') $$, '42501', null, 'visitors cannot join groups');
+select throws_ok($$ select 1 from bookmarks limit 1 $$, '42501', null, 'visitors cannot read saved posts');
+select throws_ok($$ select 1 from story_bookmarks limit 1 $$, '42501', null, 'visitors cannot read saved stories');
+select throws_ok($$ select 1 from support_tickets limit 1 $$, '42501', null, 'visitors cannot read support tickets');
+select throws_ok($$ insert into posts (user_id, kind, category, title, body) values (tests.id('bob'), 'learn', 'Question', 'Visitor post', 'Visitors cannot post this') $$,
+  '42501', null, 'visitors cannot post');
 select throws_ok($$ select 1 from messages limit 1 $$, '42501', null, 'visitors cannot read messages');
 select throws_ok($$ select 1 from members limit 1 $$, '42501', null, 'visitors cannot read conversation memberships');
 select throws_ok($$ select 1 from notifications limit 1 $$, '42501', null, 'visitors cannot read notifications');

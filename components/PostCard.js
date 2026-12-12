@@ -7,16 +7,20 @@ import { STATUS, ago } from '../lib/config';
 import { mediaUrl } from '../lib/urls';
 import Avatar from './Avatar';
 import ReportDialog from './ReportDialog';
+import { useJoinPrompt, JoinLine } from './JoinPrompt';
 
 export default function PostCard({ post, user, marked, onChange }) {
   const { can } = useAuth();
+  const { ask } = useJoinPrompt();
+  const me = user?.id || null; // null for visitors: they can read everything here, and actions ask them to join
   const [open, setOpen] = useState(false);
   const [cs, setCs] = useState(null);
   const [txt, setTxt] = useState('');
   const [err, setErr] = useState('');
   const [report, setReport] = useState(null);
-  const liked = post.likes.some((l) => l.user_id === user.id);
-  const own = post.user_id === user.id;
+  const liked = !!me && post.likes.some((l) => l.user_id === me);
+  const own = !!me && post.user_id === me;
+  const author = post.profiles; // null when the author's profile is members-only (for visitors), deactivated or banned
   const run = async (p) => { const { error } = await p; if (error) setErr(error.message); else { setErr(''); onChange(); } };
 
   const loadComments = async () => {
@@ -26,7 +30,7 @@ export default function PostCard({ post, user, marked, onChange }) {
   const toggleComments = () => { const o = !open; setOpen(o); if (o) loadComments(); };
   const send = async () => {
     const body = txt.trim(); if (!body) return;
-    const { error } = await supabase.from('comments').insert({ post_id: post.id, user_id: user.id, body });
+    const { error } = await supabase.from('comments').insert({ post_id: post.id, user_id: me, body });
     if (error) return setErr(error.message);
     setTxt(''); setErr(''); loadComments(); onChange();
   };
@@ -42,8 +46,8 @@ export default function PostCard({ post, user, marked, onChange }) {
     <article className="card">
       <div className="meta row">
         <span className="tag">{post.category}</span>
-        <Avatar p={post.profiles} size={20} />
-        <Link href={`/u/${post.profiles?.username}`}>{post.profiles?.name}</Link>
+        <Avatar p={author} size={20} />
+        {author ? <Link href={`/u/${author.username}`}>{author.name}</Link> : <span>A member</span>}
         <span>· {ago(post.created_at)}{post.area ? ` · 📍 ${post.area}` : ''}</span>
         {post.hidden && <span className="tag dg">Removed by moderators</span>}
         {post.kind === 'env' && (own
@@ -57,25 +61,27 @@ export default function PostCard({ post, user, marked, onChange }) {
         : t.startsWith('audio/') ? <audio src={media} controls preload="metadata" />
         : <a href={media} target="_blank" rel="noopener noreferrer">📎 {post.media_name || 'Download file'}</a>)}
       <div className="row">
-        <button aria-pressed={liked} onClick={() => run(liked ? supabase.from('likes').delete().match({ post_id: post.id, user_id: user.id }) : supabase.from('likes').insert({ post_id: post.id, user_id: user.id }))}>{liked ? '♥' : '♡'} {post.likes.length}</button>
+        <button aria-pressed={liked} onClick={() => (!me ? ask('like posts') : run(liked ? supabase.from('likes').delete().match({ post_id: post.id, user_id: me }) : supabase.from('likes').insert({ post_id: post.id, user_id: me })))}>{liked ? '♥' : '♡'} {post.likes.length}</button>
         <button onClick={toggleComments} aria-expanded={open}>💬 {post.comments?.[0]?.count ?? 0}</button>
-        <button aria-pressed={marked} onClick={() => run(marked ? supabase.from('bookmarks').delete().match({ post_id: post.id, user_id: user.id }) : supabase.from('bookmarks').insert({ post_id: post.id, user_id: user.id }))}>{marked ? '★ Saved' : '☆ Save'}</button>
-        {!own && <button className="ghost" onClick={() => setReport({ type: 'post', id: post.id })}>⚑ Report</button>}
+        <button aria-pressed={!!me && marked} onClick={() => (!me ? ask('save posts') : run(marked ? supabase.from('bookmarks').delete().match({ post_id: post.id, user_id: me }) : supabase.from('bookmarks').insert({ post_id: post.id, user_id: me })))}>{me && marked ? '★ Saved' : '☆ Save'}</button>
+        {!own && <button className="ghost" onClick={() => (!me ? ask('report this post', { report: true }) : setReport({ type: 'post', id: post.id }))}>⚑ Report</button>}
         {own && <button className="dg" onClick={() => confirm('Delete this post?') && run(supabase.from('posts').delete().eq('id', post.id))}>Delete</button>}
         {!own && can('content.moderate') && <button className="dg" onClick={() => moderate('post', post.id, !post.hidden)}>{post.hidden ? 'Restore' : 'Remove'}</button>}
       </div>
       {err && <div className="err" role="alert">{err}</div>}
       {open && <div>
         {cs === null ? <p className="small">Loading…</p> : cs.map((c) => (
-          <div className="cm" key={c.id}><span className="small">{c.profiles?.name} · {ago(c.created_at)}{c.hidden ? ' · removed by moderators' : ''}</span><p>{c.body}</p>
-            <div className="row">
-              {c.user_id === user.id && <button className="ghost dg" onClick={async () => { await supabase.from('comments').delete().eq('id', c.id); loadComments(); onChange(); }}>Delete</button>}
-              {c.user_id !== user.id && <button className="ghost" onClick={() => setReport({ type: 'comment', id: c.id })}>Report</button>}
-              {c.user_id !== user.id && can('content.moderate') && !c.hidden && <button className="ghost dg" onClick={() => moderate('comment', c.id, true)}>Remove</button>}
-            </div></div>))}
-        <div className="row"><input value={txt} maxLength={500} aria-label="Write a reply" placeholder={post.kind === 'env' ? 'Suggest a solution or ask a question…' : 'Write a reply…'} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} style={{ flex: 1 }} /><button className="pri" onClick={send}>Reply</button></div>
+          <div className="cm" key={c.id}><span className="small">{c.profiles?.name || 'A member'} · {ago(c.created_at)}{c.hidden ? ' · removed by moderators' : ''}</span><p>{c.body}</p>
+            {me && <div className="row">
+              {c.user_id === me && <button className="ghost dg" onClick={async () => { await supabase.from('comments').delete().eq('id', c.id); loadComments(); onChange(); }}>Delete</button>}
+              {c.user_id !== me && <button className="ghost" onClick={() => setReport({ type: 'comment', id: c.id })}>Report</button>}
+              {c.user_id !== me && can('content.moderate') && !c.hidden && <button className="ghost dg" onClick={() => moderate('comment', c.id, true)}>Remove</button>}
+            </div>}</div>))}
+        {cs && !cs.length && !me && <p className="small">No replies yet.</p>}
+        {me ? <div className="row"><input value={txt} maxLength={500} aria-label="Write a reply" placeholder={post.kind === 'env' ? 'Suggest a solution or ask a question…' : 'Write a reply…'} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} style={{ flex: 1 }} /><button className="pri" onClick={send}>Reply</button></div>
+          : <JoinLine what="reply" />}
       </div>}
-      {report && <ReportDialog type={report.type} id={report.id} userId={user.id} onClose={() => setReport(null)} />}
+      {report && me && <ReportDialog type={report.type} id={report.id} userId={me} onClose={() => setReport(null)} />}
     </article>
   );
 }

@@ -70,7 +70,7 @@ function ProfileTab() {
         <option value="public">Public — anyone can view it, even without an account</option>
         <option value="members">Members only — people signed in to HumindHub</option>
       </select>
-      <p className="field-hint">Your email, last-active time and sessions are never shown to other members.</p>
+      <p className="field-hint">Your posts, comments and published stories can be read by anyone. With members only, people who are not signed in see them without your name or photo. Your email, last-active time and sessions are never shown to other members.</p>
       {err && <div className="err" role="alert">{err}</div>}{msg && <div className="ok-msg" role="status">{msg}</div>}
       <button className="pri" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
     </form>

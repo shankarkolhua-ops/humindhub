@@ -39,8 +39,12 @@ test('sign up → verify email → log in → log out', async ({ page }) => {
   await logout(page);
 });
 
-test('protected pages redirect to login and back', async ({ page }) => {
+test('account pages invite visitors to log in (no forced redirect), then return them to the page', async ({ page }) => {
   await page.goto('/settings');
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByLabel('Who can see my profile')).toHaveCount(0);   // the real page needs an account
+  await page.locator('main').getByRole('link', { name: 'Log in' }).click();
   await page.waitForURL(/\/login\?next=%2Fsettings/);
   const u = await createUser({ username: 'redir_' + uid() });
   await page.getByLabel('Email').fill(u.email);
@@ -48,6 +52,7 @@ test('protected pages redirect to login and back', async ({ page }) => {
   await page.getByRole('button', { name: 'Log in' }).click();
   await page.waitForURL(/\/settings/);
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
+  await expect(page.locator('.join-card')).toHaveCount(0);
 });
 
 test('wrong password is rejected without revealing which field', async ({ page }) => {

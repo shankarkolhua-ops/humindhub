@@ -85,7 +85,13 @@ test('profile visibility: public profiles are open to visitors; members-only pro
   await anon.goto('/u/' + owner.username);
   await expect(anon.getByRole('heading', { name: /Vera Visible/ })).toBeVisible();
   await anon.getByRole('button', { name: 'Follow' }).click();
-  await anon.waitForURL(/\/login\?next=%2Fu%2F/);
+  const join = anon.getByRole('dialog', { name: 'Join HumindHub to follow people' });
+  await expect(join).toBeVisible();
+  await expect(join.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login?next=' + encodeURIComponent('/u/' + owner.username));
+  await anon.keyboard.press('Escape');
+  await expect(join).toHaveCount(0);
+  await expect(anon.getByRole('button', { name: 'Follow' })).toBeFocused();     // focus returns to the button
+  expect(sql(`select count(*) from follows where following_id='${owner.id}'`)).toBe('0');
 
   await o.goto('/settings?tab=profile');
   await o.getByLabel('Who can see my profile').selectOption('members');

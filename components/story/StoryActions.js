@@ -6,10 +6,12 @@ import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import Icon from '../Icon';
 import ReportDialog from '../ReportDialog';
+import { useJoinPrompt } from '../JoinPrompt';
 
 export default function StoryActions({ story, compact }) {
   const { user, can } = useAuth();
   const router = useRouter();
+  const { ask } = useJoinPrompt();
   const [st, setSt] = useState({ rec: false, saved: false, following: false, count: story.recommends });
   const [report, setReport] = useState(false); const [msg, setMsg] = useState(''); const [featured, setFeatured] = useState(story.featured);
   const own = user && user.id === story.user_id;
@@ -23,10 +25,9 @@ export default function StoryActions({ story, compact }) {
     ]).then(([a, b, c]) => setSt((s) => ({ ...s, rec: !!a.data?.length, saved: !!b.data?.length, following: !!c.data?.length })));
   }, [user, story.id, story.user_id]);
 
-  const needLogin = () => { router.push('/login?next=' + encodeURIComponent(location.pathname)); };
   const flash = (m) => { setMsg(m); setTimeout(() => setMsg(''), 2500); };
   async function toggle(table, key, col, extra) {
-    if (!user) return needLogin();
+    if (!user) return ask(key === 'rec' ? 'recommend stories' : 'save stories');
     const on = st[key];
     const q = on ? supabase.from(table).delete().match({ [col]: extra[col], user_id: user.id }) : supabase.from(table).insert({ ...extra, user_id: user.id });
     const { error } = await q;
@@ -34,7 +35,7 @@ export default function StoryActions({ story, compact }) {
     setSt((s) => ({ ...s, [key]: !on, ...(key === 'rec' ? { count: s.count + (on ? -1 : 1) } : {}) }));
   }
   async function follow() {
-    if (!user) return needLogin();
+    if (!user) return ask('follow writers');
     const q = st.following ? supabase.from('follows').delete().match({ follower_id: user.id, following_id: story.user_id })
       : supabase.from('follows').insert({ follower_id: user.id, following_id: story.user_id });
     const { error } = await q; if (error) return flash(error.message);
@@ -66,11 +67,11 @@ export default function StoryActions({ story, compact }) {
       {!own && <button className={st.following ? '' : 'pri'} onClick={follow}>{st.following ? 'Following author' : 'Follow author'}</button>}
       <span className="sp" />
       {own && <Link className="btn" href={`/write/${story.id}`}><Icon name="write" size={16} /> Edit</Link>}
-      {!own && <button className="ghost" onClick={() => (user ? setReport(true) : needLogin())}><Icon name="flag" size={16} /> Report</button>}
+      {!own && <button className="ghost" onClick={() => (user ? setReport(true) : ask('report this story', { report: true }))}><Icon name="flag" size={16} /> Report</button>}
       {!compact && can('stories.feature') && <button onClick={feature}><Icon name="star" size={16} /> {featured ? 'Unfeature' : 'Feature'}</button>}
       {!compact && can('content.moderate') && !own && <button className="dg" onClick={remove}>Remove</button>}
       {msg && <span className="small" role="status">{msg}</span>}
-      {report && <ReportDialog type="story" id={story.id} userId={user.id} onClose={() => setReport(false)} />}
+      {report && user && <ReportDialog type="story" id={story.id} userId={user.id} onClose={() => setReport(false)} />}
     </div>
   );
 }

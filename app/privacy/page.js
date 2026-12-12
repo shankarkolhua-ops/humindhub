@@ -22,7 +22,8 @@ export default function Privacy() {
       <h2>Private messages</h2>
       <p>Direct messages and group messages are visible only to members of that conversation. The application has no screen or database permission that lets moderators or administrators read them. Messages are encrypted in transit and at rest by our hosting provider, but they are <b>not end-to-end encrypted</b>: like most services, the infrastructure operator could technically access stored data. Access outside the app happens only when legally required, through a documented two-person approval process that is permanently logged.</p>
       <h2>Who can see what</h2>
-      <p>Public profiles, published stories, posts and comments are visible to others (published stories are visible to anyone on the web). Members-only profiles are visible to signed-in members. Drafts are visible only to you.</p>
+      <p>HumindHub is open to read: published stories, posts, notes, comments, the study-group directory and public profiles can be read by anyone on the web, including people who are not signed in. Posting, replying, liking, saving, following, joining groups and messaging need an account.</p>
+      <p>If your profile is <b>members-only</b>, people who are not signed in cannot open it, and your posts, comments and stories are shown to them without your name or photo. Signed-in members can still see your profile. Drafts are visible only to you. Group messages and direct messages are never public. Profile pages ask search engines not to list them.</p>
       <p>Staff see what they need to run the service: moderators see reported content and moderation history; administrators can also see account emails and aggregate statistics. Opening any member’s account record is written to an audit log that cannot be edited or deleted.</p>
       <h2>Your choices and rights</h2>
       <ul>

@@ -15,7 +15,8 @@ export default function Explore() {
   useEffect(() => { supabase.rpc('trending_stories', { p_limit: 5 }).select(CARD_COLS).then(({ data }) => setTrend(data || [])); }, []);
   useEffect(() => {
     const s = clean(q);
-    if (!user || s.length < 2) { setRes(null); return; }
+    // Open to visitors: the database returns only what they may see (public profiles, visible posts, published stories).
+    if (s.length < 2) { setRes(null); return; }
     const t = setTimeout(async () => {
       const [a, b, c] = await Promise.all([
         supabase.from('profiles').select('id,username,name,avatar_url,bio,role').or(`username.ilike.%${s}%,name.ilike.%${s}%`).limit(10),
@@ -25,7 +26,7 @@ export default function Explore() {
       setRes({ people: a.data || [], posts: b.data || [], stories: c.data || [] });
     }, 300);
     return () => clearTimeout(t);
-  }, [q, user]);
+  }, [q, user]); // re-run when someone logs in: members also see members-only profiles
   return (
     <>
       <h1>Explore</h1>
@@ -33,7 +34,7 @@ export default function Explore() {
       {res && <>
         {res.stories.length > 0 && <section><h2>Stories</h2>{res.stories.map((s) => <StoryCard key={s.id} s={s} />)}</section>}
         {res.people.length > 0 && <section><h2>People</h2>{res.people.map((x) => <Link key={x.id} href={`/u/${x.username}`} className="li"><Avatar p={x} size={40} /><div><b>{x.name}</b><div className="small">@{x.username}</div></div></Link>)}</section>}
-        {res.posts.length > 0 && <section><h2>Posts</h2>{res.posts.map((x) => <Link key={x.id} href={`/feed/${x.kind}`} className="li"><div><b>{x.title}</b><div className="small">{LABEL[x.kind]} · {x.category}{x.area ? ` · 📍 ${x.area}` : ''} · {x.profiles?.name}</div></div></Link>)}</section>}
+        {res.posts.length > 0 && <section><h2>Posts</h2>{res.posts.map((x) => <Link key={x.id} href={`/feed/${x.kind}`} className="li"><div><b>{x.title}</b><div className="small">{LABEL[x.kind]} · {x.category}{x.area ? ` · 📍 ${x.area}` : ''} · {x.profiles?.name || 'A member'}</div></div></Link>)}</section>}
         {!res.people.length && !res.posts.length && !res.stories.length && <p className="empty">No results for “{q}”.</p>}
       </>}
       {!res && (

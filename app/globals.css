@@ -256,6 +256,16 @@ main.wide { max-width: 1180px }
 .cc-hero { display: grid; grid-template-columns: 1fr 240px; gap: 16px; align-items: center }
 @media (max-width: 760px) { .cc-hero { grid-template-columns: 1fr } .cc-hero .globe-wrap { max-width: 220px } }
 
+/* Join prompts: reading is open; actions invite visitors to log in or join (components/JoinPrompt.js). */
+.join-card h2 { margin-top: 0 }
+.join-card .row { margin-top: 10px }
+.join-card.compact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px 16px }
+.join-card.compact h3 { margin: 0; font-size: 1rem }
+.join-card.compact p { margin: 0; flex: 1 1 220px }
+.join-card.compact .row { margin-top: 0 }
+.join-line { margin: 10px 0 0 }
+.modal.join h3 { margin-top: 0 }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important }
   .tilt { transform: none !important }

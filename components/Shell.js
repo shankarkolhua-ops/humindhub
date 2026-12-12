@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth, isStaffRole, ROLES } from '../lib/auth';
 import { supabase, configured } from '../lib/supabase';
-import { NAV, QUICK, isPublicPath, BARE } from '../lib/nav';
+import { NAV, QUICK, QUICK_GUEST, needsAccount, accountCopy, BARE } from '../lib/nav';
 import { fmtDate } from '../lib/config';
 import Avatar from './Avatar';
 import Icon from './Icon';
+import { JoinPromptProvider, JoinCard } from './JoinPrompt';
 
 function useUnread(user) {
   const [n, setN] = useState(0);
@@ -29,13 +30,17 @@ function useUnread(user) {
 }
 
 export default function Shell({ children }) {
+  return <JoinPromptProvider><ShellBody>{children}</ShellBody></JoinPromptProvider>;
+}
+
+function ShellBody({ children }) {
   const { user, profile, aal, loading, leaving, refresh, signOut } = useAuth();
   const path = usePathname() || '/';
   const router = useRouter();
   const [dark, setDark] = useState(true);
   const [open, setOpen] = useState(false);
   const unread = useUnread(user);
-  const isPublic = isPublicPath(path);
+  const accountPage = needsAccount(path);
   const bare = BARE.includes(path);
   const needsMfa = !!(user && aal && aal.next === 'aal2' && aal.current === 'aal1');
 
@@ -48,10 +53,10 @@ export default function Shell({ children }) {
   useEffect(() => {
     if (loading || leaving) return;
     const next = encodeURIComponent(path + (typeof location !== 'undefined' ? location.search : ''));
-    if (!user && !isPublic && path !== '/mfa') router.replace('/login?next=' + next);
-    else if (needsMfa && path !== '/mfa') router.replace('/mfa?next=' + next);
+    // Visitors are never redirected: reading is open. Signed-in people still finish 2FA and onboarding first.
+    if (needsMfa && path !== '/mfa') router.replace('/mfa?next=' + next);
     else if (user && profile && !profile.onboarded && !needsMfa && path !== '/onboarding' && !path.startsWith('/auth')) router.replace('/onboarding');
-  }, [loading, leaving, user, profile, isPublic, needsMfa, path, router]);
+  }, [loading, leaving, user, profile, needsMfa, path, router]);
 
   const toggle = () => {
     const d = !dark; setDark(d);
@@ -64,7 +69,16 @@ export default function Shell({ children }) {
     || (n.href === '/profile' && profile && path === '/u/' + profile.username);
   const staff = profile && isStaffRole(profile.role);
   const suspended = profile?.status === 'suspended' && profile.suspended_until && new Date(profile.suspended_until) > new Date();
-  const blocked = (!isPublic && !user) || (needsMfa && path !== '/mfa');
+  const blocked = needsMfa && path !== '/mfa';
+  // Menu for visitors: reading pages only (account pages would only show a join card).
+  const nav = NAV.filter((n) => user || !n.account);
+  const quick = user ? QUICK : QUICK_GUEST;
+  let content = children;
+  if (blocked || (accountPage && loading)) content = <div className="loading" aria-busy="true">Loading…</div>;
+  else if (accountPage && !user) {
+    const [title, text] = accountCopy(path);
+    content = <JoinCard title={title} text={text} />;
+  }
 
   if (bare) {
     return (
@@ -81,7 +95,7 @@ export default function Shell({ children }) {
 
   const navLinks = (
     <>
-      {NAV.map((n) => (
+      {nav.map((n) => (
         <Link key={n.href} href={n.href} className={'nav-item' + (active(n) ? ' on' : '')} aria-current={active(n) ? 'page' : undefined}>
           <Icon name={n.icon} /><span>{n.label}</span>
           {n.href === '/notifications' && unread > 0 && <span className="badge" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
@@ -154,7 +168,7 @@ export default function Shell({ children }) {
             <div className="banner" role="status">You are {ROLES[profile.role]?.label}. Staff tools require two-factor authentication.
               <Link href="/settings?tab=security">Set up 2FA</Link></div>
           )}
-          {blocked || (loading && !isPublic) ? <div className="loading" aria-busy="true">Loading…</div> : children}
+          {content}
         </main>
 
         <footer className="foot">
@@ -164,7 +178,7 @@ export default function Shell({ children }) {
       </div>
 
       <nav className="bottom" aria-label="Quick navigation">
-        {NAV.filter((n) => QUICK.includes(n.href)).map((n) => (
+        {quick.map((h) => NAV.find((n) => n.href === h)).map((n) => (
           <Link key={n.href} href={n.href} className={active(n) ? 'on' : ''} aria-label={n.label}>
             <Icon name={n.icon} size={22} />
             {n.href === '/notifications' && unread > 0 && <span className="dot" />}

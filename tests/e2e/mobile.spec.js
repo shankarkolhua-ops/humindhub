@@ -23,7 +23,8 @@ test('visitor: bottom bar, accessible menu drawer, no sideways scrolling on publ
   await page.goto('/');
   const bottom = page.getByRole('navigation', { name: 'Quick navigation' });
   await expect(bottom.getByRole('link')).toHaveCount(5);
-  for (const l of ['Home', 'Stories', 'Write', 'Messages', 'Notifications']) await expect(bottom.getByRole('link', { name: l })).toBeVisible();
+  // Visitors get reading destinations; members get Write, Messages and Notifications instead (member test below).
+  for (const l of ['Home', 'Learn', 'Notes', 'Stories', 'Explore']) await expect(bottom.getByRole('link', { name: l })).toBeVisible();
   const box = await bottom.getByRole('link', { name: 'Home' }).boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(44);                       // comfortable tap target
 
@@ -32,13 +33,14 @@ test('visitor: bottom bar, accessible menu drawer, no sideways scrolling on publ
   await expect(mainNav).toHaveCount(0);
   await page.getByRole('button', { name: 'Open menu' }).click();
   const drawer = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(drawer.getByRole('link')).toHaveCount(13 + 3);           // 13 sections + 3 footer links
+  await expect(drawer.getByRole('link')).toHaveCount(9 + 3);            // 9 reading sections + 3 footer links
+  for (const l of ['Write', 'Messages', 'Notifications', 'Profile']) await expect(drawer.getByRole('link', { name: l, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Close menu' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(mainNav).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
 
-  for (const p of ['/', '/stories', '/login', '/signup', '/help', '/privacy', '/terms', '/guidelines', '/copyright', '/about', '/stories/guidelines']) {
+  for (const p of ['/', '/stories', '/feed/learn', '/notes', '/groups', '/explore', '/settings', '/login', '/signup', '/help', '/privacy', '/terms', '/guidelines', '/copyright', '/about', '/stories/guidelines']) {
     await page.goto(p);
     await page.waitForLoadState('networkidle');
     const o = await overflow(page);
@@ -62,6 +64,8 @@ test('member: app pages fit a phone screen; editor toolbar wraps; drawer navigat
   test.setTimeout(120_000);
   const u = await createUser({ username: 'phone_' + uid(), name: 'Pat Phone' });
   await login(page, u);
+  const bottom = page.getByRole('navigation', { name: 'Quick navigation' });
+  for (const l of ['Home', 'Stories', 'Write', 'Messages', 'Notifications']) await expect(bottom.getByRole('link', { name: l })).toBeVisible();
   await page.goto('/write');
   await page.getByRole('button', { name: 'New story' }).click();
   await page.waitForURL(/\/write\/[0-9a-f-]{36}$/);
