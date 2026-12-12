@@ -3,13 +3,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../lib/auth';
+import { useAuth, canWrite } from '../../lib/auth';
 import Icon from '../Icon';
 import ReportDialog from '../ReportDialog';
 import { useJoinPrompt } from '../JoinPrompt';
 
 export default function StoryActions({ story, compact }) {
-  const { user, can } = useAuth();
+  const { user, profile, can } = useAuth();
   const router = useRouter();
   const { ask } = useJoinPrompt();
   const [st, setSt] = useState({ rec: false, saved: false, following: false, count: story.recommends });
@@ -27,15 +27,16 @@ export default function StoryActions({ story, compact }) {
 
   const flash = (m) => { setMsg(m); setTimeout(() => setMsg(''), 2500); };
   async function toggle(table, key, col, extra) {
-    if (!user) return ask(key === 'rec' ? 'recommend stories' : 'save stories');
     const on = st[key];
+    // Saving needs only an account; recommending needs an approved one (undoing is always allowed).
+    if (!user || (key === 'rec' && !on && !canWrite(profile))) return ask(key === 'rec' ? 'recommend stories' : 'save stories');
     const q = on ? supabase.from(table).delete().match({ [col]: extra[col], user_id: user.id }) : supabase.from(table).insert({ ...extra, user_id: user.id });
     const { error } = await q;
     if (error) return flash(error.message);
     setSt((s) => ({ ...s, [key]: !on, ...(key === 'rec' ? { count: s.count + (on ? -1 : 1) } : {}) }));
   }
   async function follow() {
-    if (!user) return ask('follow writers');
+    if (!canWrite(profile) && !st.following) return ask('follow writers');
     const q = st.following ? supabase.from('follows').delete().match({ follower_id: user.id, following_id: story.user_id })
       : supabase.from('follows').insert({ follower_id: user.id, following_id: story.user_id });
     const { error } = await q; if (error) return flash(error.message);

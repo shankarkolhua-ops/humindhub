@@ -7,6 +7,7 @@ export default function Terms() {
       <p className="muted">By creating an account or using HumindHub you agree to these terms. Last updated: December 2026.</p>
       <h2>Your account</h2>
       <p>Provide accurate information, keep your password secret and turn on two-factor authentication. You are responsible for activity on your account. One person, one account; don’t impersonate others.</p>
+      <p>The HumindHub team reviews every new account before it can post, reply, like, follow, message or join groups, and may decline an account. While you wait, or if your account is declined, you can still read everything and you can delete your account at any time.</p>
       <h2>Your content</h2>
       <p>You own what you create. You grant HumindHub a worldwide, non-exclusive, royalty-free licence to host, display and distribute your content on HumindHub so the service can work. This licence ends when you delete the content, except for copies others have legitimately shared or that we must keep by law. Only upload material you have the right to share.</p>
       <h2>Acceptable use</h2>

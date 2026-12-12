@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '../lib/supabase';
-import { useAuth } from '../lib/auth';
+import { useAuth, canWrite } from '../lib/auth';
 import { STATUS, ago } from '../lib/config';
 import { mediaUrl } from '../lib/urls';
 import Avatar from './Avatar';
@@ -10,9 +10,10 @@ import ReportDialog from './ReportDialog';
 import { useJoinPrompt, JoinLine } from './JoinPrompt';
 
 export default function PostCard({ post, user, marked, onChange }) {
-  const { can } = useAuth();
+  const { can, profile } = useAuth();
   const { ask } = useJoinPrompt();
   const me = user?.id || null; // null for visitors: they can read everything here, and actions ask them to join
+  const writer = !!me && canWrite(profile); // approved and not suspended: may like and reply (saving and reporting need only an account)
   const [open, setOpen] = useState(false);
   const [cs, setCs] = useState(null);
   const [txt, setTxt] = useState('');
@@ -61,7 +62,7 @@ export default function PostCard({ post, user, marked, onChange }) {
         : t.startsWith('audio/') ? <audio src={media} controls preload="metadata" />
         : <a href={media} target="_blank" rel="noopener noreferrer">📎 {post.media_name || 'Download file'}</a>)}
       <div className="row">
-        <button aria-pressed={liked} onClick={() => (!me ? ask('like posts') : run(liked ? supabase.from('likes').delete().match({ post_id: post.id, user_id: me }) : supabase.from('likes').insert({ post_id: post.id, user_id: me })))}>{liked ? '♥' : '♡'} {post.likes.length}</button>
+        <button aria-pressed={liked} onClick={() => (!writer && !liked ? ask('like posts') : run(liked ? supabase.from('likes').delete().match({ post_id: post.id, user_id: me }) : supabase.from('likes').insert({ post_id: post.id, user_id: me })))}>{liked ? '♥' : '♡'} {post.likes.length}</button>
         <button onClick={toggleComments} aria-expanded={open}>💬 {post.comments?.[0]?.count ?? 0}</button>
         <button aria-pressed={!!me && marked} onClick={() => (!me ? ask('save posts') : run(marked ? supabase.from('bookmarks').delete().match({ post_id: post.id, user_id: me }) : supabase.from('bookmarks').insert({ post_id: post.id, user_id: me })))}>{me && marked ? '★ Saved' : '☆ Save'}</button>
         {!own && <button className="ghost" onClick={() => (!me ? ask('report this post', { report: true }) : setReport({ type: 'post', id: post.id }))}>⚑ Report</button>}
@@ -78,7 +79,7 @@ export default function PostCard({ post, user, marked, onChange }) {
               {c.user_id !== me && can('content.moderate') && !c.hidden && <button className="ghost dg" onClick={() => moderate('comment', c.id, true)}>Remove</button>}
             </div>}</div>))}
         {cs && !cs.length && !me && <p className="small">No replies yet.</p>}
-        {me ? <div className="row"><input value={txt} maxLength={500} aria-label="Write a reply" placeholder={post.kind === 'env' ? 'Suggest a solution or ask a question…' : 'Write a reply…'} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} style={{ flex: 1 }} /><button className="pri" onClick={send}>Reply</button></div>
+        {writer ? <div className="row"><input value={txt} maxLength={500} aria-label="Write a reply" placeholder={post.kind === 'env' ? 'Suggest a solution or ask a question…' : 'Write a reply…'} onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send()} style={{ flex: 1 }} /><button className="pri" onClick={send}>Reply</button></div>
           : <JoinLine what="reply" />}
       </div>}
       {report && me && <ReportDialog type={report.type} id={report.id} userId={me} onClose={() => setReport(null)} />}

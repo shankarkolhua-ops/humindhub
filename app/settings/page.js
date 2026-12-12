@@ -2,7 +2,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase, uploadMedia } from '../../lib/supabase';
-import { useAuth, ROLES } from '../../lib/auth';
+import { useAuth, canWrite, awaitingApproval, ROLES } from '../../lib/auth';
 import { USERNAME_RE, EMAIL_RE, useUsernameCheck, passwordProblems, friendlyAuthError } from '../../lib/forms';
 import { ago, fmtDate } from '../../lib/config';
 import Avatar from '../../components/Avatar';
@@ -64,13 +64,15 @@ function ProfileTab() {
       <input id="username" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} maxLength={20} autoCapitalize="none" />
       <div className={'field-hint' + (check.status === 'bad' ? ' err' : check.status === 'ok' ? ' ok-msg' : '')} aria-live="polite">{check.msg}</div>
       <label htmlFor="bio">Bio</label><textarea id="bio" name="bio" defaultValue={profile.bio} maxLength={200} rows={3} />
-      <label htmlFor="avatar">Profile photo</label><input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+      <label htmlFor="avatar">Profile photo</label><input id="avatar" name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+        disabled={!canWrite(profile)} aria-describedby={canWrite(profile) ? undefined : 'avatar-hint'} />
+      {!canWrite(profile) && <div id="avatar-hint" className="field-hint">{awaitingApproval(profile) ? 'You can add a photo once your account is approved.' : 'You can’t upload a photo while your account is read-only.'}</div>}
       <label htmlFor="visibility">Who can see my profile</label>
       <select id="visibility" name="visibility" defaultValue={profile.visibility}>
         <option value="public">Public — anyone can view it, even without an account</option>
-        <option value="members">Members only — people signed in to HumindHub</option>
+        <option value="members">Members only — approved HumindHub members</option>
       </select>
-      <p className="field-hint">Your posts, comments and published stories can be read by anyone. With members only, people who are not signed in see them without your name or photo. Your email, last-active time and sessions are never shown to other members.</p>
+      <p className="field-hint">Your posts, comments and published stories can be read by anyone. With members only, people who aren’t approved members (visitors and accounts still waiting for approval) see them without your name or photo. Your email, last-active time and sessions are never shown to other members.</p>
       {err && <div className="err" role="alert">{err}</div>}{msg && <div className="ok-msg" role="status">{msg}</div>}
       <button className="pri" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
     </form>

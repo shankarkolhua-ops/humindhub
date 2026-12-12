@@ -23,6 +23,7 @@ function Verify() {
       <h1>Check your email</h1>
       <div className="box">
         <p>Open the link we emailed to verify your address, then log in. The link expires in 1 hour.</p>
+        <p className="small muted">Then the HumindHub team checks your account. You can read everything meanwhile, and you’ll get a notification when you’re approved.</p>
         {msg && <p className="ok-msg" role="status">{msg}</p>}
         <label htmlFor="email">Email</label>
         <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />

@@ -64,7 +64,8 @@ function SignupForm() {
           <input id="confirm" name="confirm" type="password" autoComplete="new-password" required />
           <label className="inline" style={{ marginTop: 12 }}><input type="checkbox" name="agree" /> <span className="small">I agree to the <Link href="/terms" target="_blank">Terms</Link>, <Link href="/privacy" target="_blank">Privacy Policy</Link> and <Link href="/guidelines" target="_blank">Community Guidelines</Link>.</span></label>
           {err && <div className="err" role="alert">{err}</div>}
-          <button className="pri" disabled={busy} style={{ width: '100%', marginTop: 12 }}>{busy ? 'Creating account…' : 'Create account'}</button>
+          <p className="small muted" id="approval-note">The HumindHub team checks every new account before it can post, reply or message. You can read everything while you wait.</p>
+          <button className="pri" disabled={busy} style={{ width: '100%', marginTop: 4 }} aria-describedby="approval-note">{busy ? 'Creating account…' : 'Create account'}</button>
         </form>
         {googleEnabled && <button onClick={google} style={{ width: '100%', marginTop: 10 }}>Continue with Google</button>}
         <p className="small" style={{ textAlign: 'center' }}>Already have an account? <Link href="/login">Log in</Link></p>

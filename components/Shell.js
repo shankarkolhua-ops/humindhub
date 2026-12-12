@@ -2,9 +2,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, isStaffRole, ROLES } from '../lib/auth';
+import { useAuth, isStaffRole, ROLES, awaitingApproval } from '../lib/auth';
 import { supabase, configured } from '../lib/supabase';
-import { NAV, QUICK, QUICK_GUEST, needsAccount, accountCopy, BARE } from '../lib/nav';
+import { NAV, QUICK, QUICK_GUEST, needsAccount, accountCopy, needsApproval, approvalAction, BARE } from '../lib/nav';
 import { fmtDate } from '../lib/config';
 import Avatar from './Avatar';
 import Icon from './Icon';
@@ -43,6 +43,9 @@ function ShellBody({ children }) {
   const accountPage = needsAccount(path);
   const bare = BARE.includes(path);
   const needsMfa = !!(user && aal && aal.next === 'aal2' && aal.current === 'aal1');
+  const pending = profile?.status === 'pending';
+  // The approval notice arrives as a notification: re-read the profile so the page unlocks without a reload.
+  useEffect(() => { if (pending && unread > 0) refresh(); }, [pending, unread, refresh]);
 
   useEffect(() => { setDark(document.documentElement.dataset.theme !== 'light'); }, []);
   useEffect(() => { setOpen(false); }, [path]);
@@ -78,6 +81,8 @@ function ShellBody({ children }) {
   else if (accountPage && !user) {
     const [title, text] = accountCopy(path);
     content = <JoinCard title={title} text={text} />;
+  } else if (awaitingApproval(profile) && needsApproval(path)) {
+    content = <JoinCard action={approvalAction(path)} />;
   }
 
   if (bare) {
@@ -159,6 +164,16 @@ function ShellBody({ children }) {
           {profile?.status === 'deactivated' && (
             <div className="banner warn" role="status">Your account is deactivated and hidden from others.
               <button className="pri" onClick={reactivate}>Reactivate my account</button></div>
+          )}
+          {pending && (
+            <div className="banner warn" role="status" data-testid="approval-banner">
+              <span>Your account is waiting for approval. The HumindHub team checks every new account, and you’ll get a notification when you’re approved. Meanwhile you can read everything and finish your profile.</span>
+              <button onClick={refresh}>Check again</button></div>
+          )}
+          {profile?.status === 'rejected' && (
+            <div className="banner warn" role="status" data-testid="approval-banner">
+              <span>Your request to join wasn’t approved. You can still read everything.</span>
+              <Link href="/help#contact">Contact us</Link></div>
           )}
           {suspended && (
             <div className="banner warn" role="status">Your account is read-only until {fmtDate(profile.suspended_until)}.

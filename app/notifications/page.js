@@ -9,6 +9,7 @@ import Avatar from '../../components/Avatar';
 const TEXT = {
   follow: 'started following you', comment: 'commented on your post', story_comment: 'responded to your story',
   reply: 'replied to your response', recommend: 'recommended your story', moderation: 'Moderation notice', appeal: 'Appeal update',
+  account: 'Account update',
 };
 function href(n) {
   if (n.type === 'follow') return n.actor ? `/u/${n.actor.username}` : null;

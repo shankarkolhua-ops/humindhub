@@ -12,7 +12,8 @@ import Icon from '../../components/Icon';
 // Control Centre. Every figure comes from a database function that checks the caller's permission
 // and 2FA session. There is deliberately no screen that shows private message content.
 const TABS = [
-  ['overview', 'Overview', 'analytics.view', 'activity'], ['users', 'Users', 'users.view', 'users'],
+  ['overview', 'Overview', 'analytics.view', 'activity'], ['approvals', 'Join requests', 'users.approve', 'check'],
+  ['users', 'Users', 'users.view', 'users'],
   ['reports', 'Reports', 'reports.review', 'flag'], ['appeals', 'Appeals', 'appeals.review', 'scroll'],
   ['content', 'Content', 'stories.feature', 'stories'], ['system', 'System', 'system.view', 'server'],
   ['audit', 'Audit log', 'moderation.history', 'shield'], ['tickets', 'Support', 'tickets.view', 'help'],
@@ -35,6 +36,11 @@ const askReason = (label) => { const r = prompt(label); return r && r.trim().len
 function ControlCentre() {
   const { profile, aal, perms, loading } = useAuth();
   const params = useSearchParams(); const router = useRouter();
+  // Join requests waiting (approvers only): shown on the tab and the overview.
+  const [pendingN, setPendingN] = useState(0);
+  const approver = aal?.current === 'aal2' && perms.includes('users.approve');
+  const loadPending = useCallback(() => { if (approver) supabase.rpc('admin_pending_count').then(({ data }) => setPendingN(Number(data) || 0)); }, [approver]);
+  useEffect(() => { loadPending(); }, [loadPending]);
   if (loading || !profile) return <div className="loading">Loading…</div>;
   if (!isStaffRole(profile.role)) return <div className="empty"><h2>Not available</h2><p>The Control Centre is for HumindHub staff.</p></div>;
   if (aal?.current !== 'aal2') {
@@ -51,8 +57,9 @@ function ControlCentre() {
       <div className="row between"><h1 style={{ marginBottom: 0 }}>Control <span className="gradient-text">Centre</span></h1>
         <span className="tag vi">{ROLES[profile.role].label} · 2FA verified</span></div>
       <div className="tabs" role="tablist">{tabs.map(([k, l, , ic]) => (
-        <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => router.replace('/admin?tab=' + k)}><Icon name={ic} size={15} /> {l}</button>))}</div>
-      {tab === 'overview' && <Overview />}
+        <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => router.replace('/admin?tab=' + k)}><Icon name={ic} size={15} /> {l}{k === 'approvals' && pendingN > 0 && <span className="badge" aria-label={`${pendingN} waiting`}>{pendingN}</span>}</button>))}</div>
+      {tab === 'overview' && <Overview pending={pendingN} />}
+      {tab === 'approvals' && <JoinRequests onChange={loadPending} />}
       {tab === 'users' && <Users />}
       {tab === 'reports' && <Reports />}
       {tab === 'appeals' && <Appeals />}
@@ -69,7 +76,7 @@ export default function Page() { return <Suspense><ControlCentre /></Suspense>; 
 function Err({ e }) { return e ? <div className="banner err" role="alert">{e.message || String(e)}</div> : null; }
 
 // ------------------------------------------------------------------------------------------
-function Overview() {
+function Overview({ pending = 0 }) {
   const [days, setDays] = useState(30);
   const [ov, reload] = useRpc('admin_overview', {}, []);
   const [gr] = useRpc('admin_growth', { p_days: days }, [days]);
@@ -88,12 +95,13 @@ function Overview() {
         <div>
           <div className="small">Live · refreshed {new Date(o.generated_at).toLocaleTimeString()} · auto-refresh every 30s</div>
           <div className="row" style={{ gap: 28, margin: '8px 0' }}>
-            <div><div style={{ fontSize: '3rem', fontWeight: 650, lineHeight: 1 }}>{fmtNum(u.total)}</div><div className="small">registered members</div></div>
+            <div><div style={{ fontSize: '3rem', fontWeight: 650, lineHeight: 1 }}>{fmtNum(u.total)}</div><div className="small">registered accounts</div></div>
             <div><div style={{ fontSize: '1.6rem', fontWeight: 650 }}>{fmtNum(u.active_7d)}</div><div className="small">active in last 7 days</div></div>
             <div><div style={{ fontSize: '1.6rem', fontWeight: 650 }}>{fmtNum(u.new_7d)}</div><div className="small">joined in last 7 days</div></div>
           </div>
           <div className="row">
             <span className={'health ' + (health ? (health.ok ? 'up' : 'down') : '')}>{health ? (health.ok ? 'All services operational' : 'Service degraded') : 'Checking services…'}</span>
+            {pending > 0 && <Link href="/admin?tab=approvals" className="tag warn">{pending} join request{pending === 1 ? '' : 's'}</Link>}
             {q.open_reports > 0 && <Link href="/admin?tab=reports" className="tag warn">{q.open_reports} open reports</Link>}
             {q.pending_appeals > 0 && <Link href="/admin?tab=appeals" className="tag warn">{q.pending_appeals} pending appeals</Link>}
             {q.open_tickets > 0 && <Link href="/admin?tab=tickets" className="tag">{q.open_tickets} open tickets</Link>}
@@ -156,6 +164,56 @@ function Overview() {
 }
 
 // ------------------------------------------------------------------------------------------
+// New accounts wait here until an Admin or Super Admin approves them. Only people who verified their email
+// are listed (an unverified account cannot sign in anyway), oldest first.
+function JoinRequests({ onChange }) {
+  const [status, setStatus] = useState('pending'); const [page, setPage] = useState(0);
+  const [rows, setRows] = useState(null); const [err, setErr] = useState(null); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(null);
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.rpc('admin_join_requests', { p_status: status, p_limit: 50, p_offset: page * 50 });
+    setErr(error); setRows(data || []);
+  }, [status, page]);
+  useEffect(() => { load(); }, [load]);
+  const act = async (fn, args, ok) => {
+    setBusy(args.p_user); setErr(null); setMsg('');
+    const { error } = await supabase.rpc(fn, args);
+    setBusy(null);
+    if (error) setErr(error); else { setMsg(ok); load(); if (onChange) onChange(); }
+  };
+  const reject = (r) => {
+    const reason = askReason(`Reason for not approving @${r.username} (kept in the audit log, not shown to them):`);
+    if (reason) act('admin_reject_user', { p_user: r.id, p_reason: reason }, `@${r.username} was not approved.`);
+  };
+  const total = rows?.[0]?.total || 0;
+  return (
+    <>
+      <p className="small">Until you approve them, new accounts can read everything but cannot post, reply, like, follow, message or join groups. Every decision is written to the audit log.</p>
+      <div className="row" role="group" aria-label="Show">
+        {[['pending', 'Waiting'], ['rejected', 'Not approved']].map(([k, l]) => (
+          <button key={k} className={status === k ? 'on' : ''} aria-pressed={status === k} onClick={() => { setStatus(k); setPage(0); setMsg(''); }}>{l}</button>))}
+      </div>
+      <Err e={err} />{msg && <div className="ok-msg" role="status">{msg}</div>}
+      {rows === null ? <p className="small">Loading…</p>
+        : !rows.length ? <p className="empty">{status === 'pending' ? 'No one is waiting for approval.' : 'No one has been turned down.'}</p>
+        : <div className="table-wrap"><table className="t">
+            <thead><tr><th>Person</th><th>About them</th><th>Signed up</th><th>Decision</th></tr></thead>
+            <tbody>{rows.map((r) => (
+              <tr key={r.id}>
+                <td><b>{r.name}</b><div className="small">@{r.username}{r.email ? ` · ${r.email}` : ''}</div></td>
+                <td className="small">{r.bio || (r.onboarded ? 'No bio yet.' : 'Still choosing a username.')}</td>
+                <td>{ago(r.created_at)}</td>
+                <td><div className="row">
+                  <button className="pri" disabled={busy === r.id} aria-label={`Approve @${r.username}`} onClick={() => act('admin_approve_user', { p_user: r.id }, `Approved @${r.username}.`)}>Approve</button>
+                  {status === 'pending' && <button className="dg" disabled={busy === r.id} aria-label={`Reject @${r.username}`} onClick={() => reject(r)}>Reject</button>}
+                </div></td>
+              </tr>))}</tbody>
+          </table></div>}
+      {total > 50 && <div className="row"><button disabled={!page} onClick={() => setPage(page - 1)}>Previous</button><span className="small">Page {page + 1} of {Math.ceil(total / 50)}</span><button disabled={(page + 1) * 50 >= total} onClick={() => setPage(page + 1)}>Next</button></div>}
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------------------------
 function Users() {
   const { can } = useAuth();
   const [q, setQ] = useState(''); const [role, setRole] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(0);
@@ -171,7 +229,7 @@ function Users() {
       <div className="row">
         <input type="search" placeholder={can('users.view_email') ? 'Search username, name or email…' : 'Search username or name…'} value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} style={{ flex: 2, minWidth: 220 }} aria-label="Search users" />
         <select value={role} onChange={(e) => { setRole(e.target.value); setPage(0); }} aria-label="Role" style={{ flex: 1, minWidth: 150 }}><option value="">All roles</option>{Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>
-        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Status" style={{ flex: 1, minWidth: 140 }}><option value="">All statuses</option>{['active', 'suspended', 'banned', 'deactivated'].map((s) => <option key={s}>{s}</option>)}</select>
+        <select value={status} onChange={(e) => { setStatus(e.target.value); setPage(0); }} aria-label="Status" style={{ flex: 1, minWidth: 140 }}><option value="">All statuses</option>{['active', 'pending', 'rejected', 'suspended', 'banned', 'deactivated'].map((s) => <option key={s}>{s}</option>)}</select>
       </div>
       <Err e={err} />
       <p className="small">{fmtNum(total)} accounts. Opening an account’s record is written to the audit log.</p>
@@ -181,7 +239,7 @@ function Users() {
           <tr key={r.id} onClick={() => setOpen(r.id)} style={{ cursor: 'pointer' }} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(r.id)}>
             <td><b>{r.name}</b><div className="small">@{r.username}{r.email ? ` · ${r.email}` : ''}</div></td>
             <td>{ROLES[r.role]?.label}</td>
-            <td><span className={'tag' + (r.status === 'active' ? '' : r.status === 'deactivated' ? ' warn' : ' dg')}>{r.status}</span></td>
+            <td><span className={'tag' + (r.status === 'active' ? '' : ['deactivated', 'pending'].includes(r.status) ? ' warn' : ' dg')}>{r.status}</span></td>
             <td>{fmtDate(r.created_at)}</td><td>{r.last_seen_at ? ago(r.last_seen_at) : '—'}</td>
             <td className="small">{r.email_confirmed ? 'email ✓' : 'email ✗'} · {r.mfa_enabled ? '2FA ✓' : '2FA ✗'}</td>
             <td className="small">{r.posts} posts · {r.stories} stories</td><td>{r.reports_received || ''}</td>
@@ -229,7 +287,9 @@ function UserDetail({ id, onClose }) {
                 {can('roles.assign_basic') && <select aria-label="Change role" value="" onChange={(e) => { const r = e.target.value; const reason = r && askReason(`Reason for changing role to ${ROLES[r].label}:`); if (reason) act('admin_set_role', { p_user: id, p_role: r, p_reason: reason }, 'Role updated.'); }} style={{ width: 'auto' }}>
                   <option value="">Change role…</option>{roleOptions.filter((r) => r !== p.role).map((r) => <option key={r} value={r}>{ROLES[r].label}</option>)}</select>}
                 {p.status === 'active' && can('users.suspend') && [1, 7, 30].map((n) => <button key={n} onClick={() => { const r = askReason(`Reason for a ${n}-day suspension (shown to the member):`); if (r) act('mod_suspend_user', { p_user: id, p_days: n, p_reason: r }, `Suspended for ${n} days.`); }}>Suspend {n}d</button>)}
-                {p.status !== 'banned' && can('users.ban') && <button className="dg" onClick={() => { const r = askReason('Reason for a permanent ban:'); if (r && confirm('Ban this account? They will be signed out everywhere and unable to log in.')) act('mod_suspend_user', { p_user: id, p_days: 0, p_reason: r }, 'Account banned.'); }}>Ban</button>}
+                {['pending', 'rejected'].includes(p.status) && can('users.approve') && <button className="pri" onClick={() => act('admin_approve_user', { p_user: id }, 'Approved.')}>Approve</button>}
+                {p.status === 'pending' && can('users.approve') && <button className="dg" onClick={() => { const r = askReason('Reason for not approving (kept in the audit log, not shown to them):'); if (r) act('admin_reject_user', { p_user: id, p_reason: r }, 'Not approved.'); }}>Reject</button>}
+                {!['banned', 'pending', 'rejected'].includes(p.status) && can('users.ban') && <button className="dg" onClick={() => { const r = askReason('Reason for a permanent ban:'); if (r && confirm('Ban this account? They will be signed out everywhere and unable to log in.')) act('mod_suspend_user', { p_user: id, p_days: 0, p_reason: r }, 'Account banned.'); }}>Ban</button>}
                 {['suspended', 'banned'].includes(p.status) && <button className="pri" onClick={() => { const r = askReason('Reason for restoring this account:'); if (r) act('mod_restore_user', { p_user: id, p_reason: r }, 'Account restored.'); }}>Restore account</button>}
                 {can('privacy.request') && <Link className="btn ghost" href={`/admin?tab=privacy&user=${id}`}>Data access request…</Link>}
               </div></div>

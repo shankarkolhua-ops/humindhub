@@ -36,6 +36,9 @@ test('sign up → verify email → log in → log out', async ({ page }) => {
   await page.goto(link);
   await page.waitForURL((url) => url.pathname === '/');
   await expect(page.getByRole('link', { name: 'My profile' }).first()).toBeVisible();
+  // A real sign-up waits for staff approval before it can post.
+  await expect(page.getByTestId('approval-banner')).toContainText('Your account is waiting for approval');
+  expect(sql(`select status from profiles where username='${u}'`)).toBe('pending');
   await logout(page);
 });
 

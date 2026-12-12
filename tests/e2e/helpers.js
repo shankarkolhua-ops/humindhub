@@ -12,7 +12,9 @@ const DB = process.env.DB_URL || 'postgresql://postgres:postgres@127.0.0.1:54322
 
 const uid = () => crypto.randomBytes(4).toString('hex');
 
-async function createUser({ username, name, password = 'Passw0rd!x', confirmed = true }) {
+// New accounts wait for staff approval. Most tests need ordinary members, so users are approved by default
+// (`approved: false` leaves them waiting); approval.spec.js tests the real approval flow.
+async function createUser({ username, name, password = 'Passw0rd!x', confirmed = true, approved = true }) {
   const email = `${username}@e2e.test`;
   const r = await fetch(`${API}/auth/v1/admin/users`, {
     method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' },
@@ -20,7 +22,14 @@ async function createUser({ username, name, password = 'Passw0rd!x', confirmed =
   });
   const j = await r.json();
   if (!r.ok) throw new Error('createUser failed: ' + JSON.stringify(j));
+  if (approved) approve(j.id);
   return { id: j.id, email, password, username };
+}
+// What admin_approve_user leaves behind: an active account in the starter study rooms.
+function approve(id) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('not a user id: ' + id);
+  sql(`update profiles set status = 'active' where id = '${id}';
+       insert into members (conversation_id, user_id) select id, '${id}' from conversations where is_group and auto_join on conflict do nothing`);
 }
 
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
@@ -157,4 +166,4 @@ function pngWithText(png, marker) {
 // The app's own alerts (Next.js also renders an empty role="alert" route announcer).
 const alertBox = (page) => page.locator('[role="alert"]:not(#__next-route-announcer__)');
 
-module.exports = { alertBox, userToken, storagePut, uid, createUser, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp, jpegWithExif, pngWithText };
+module.exports = { alertBox, userToken, storagePut, uid, createUser, approve, sql, totp, latestEmailLink, latestEmailCode, login, logout, enableTotp, jpegWithExif, pngWithText };

@@ -39,6 +39,11 @@ Key decisions:
   log in" dialog, and account pages (write, messages, notifications, settings, library, Control
   Centre) show a join card in place; nobody is redirected to the login page. RLS decides what a
   visitor can read: public content only, never messages, memberships or private groups.
+- **New accounts wait for approval.** A new account starts as `pending`: it can read, save posts and
+  fill in its profile, but cannot post, reply, like, follow, message, upload or join groups, and other
+  people cannot see it. An Admin or Super Admin approves or declines it under **Control Centre →
+  Join requests**; the person gets a notification either way, and every decision is in the audit log.
+  The database enforces this (`can_write()` is false for pending accounts), not just the buttons.
 - **Moderation is reversible and audited.** Content is hidden/removed, never hard-deleted by
   staff; appeals are reviewed by a different staff member and auto-restore on overturn.
 - **Stories are stored as structured JSON** (TipTap/ProseMirror) and rendered by an allow-list
@@ -60,7 +65,7 @@ Key decisions:
 | Role | Can |
 |---|---|
 | Super Admin | everything below + assign any role, approve sensitive-data requests |
-| Admin | analytics, system health, audit log, user directory with emails, ban, assign moderator/contributor, categories, appeals, support, privacy requests |
+| Admin | approve or decline new accounts (Join requests), analytics, system health, audit log, user directory with emails, ban, assign moderator/contributor, categories, appeals, support, privacy requests |
 | Moderator | report queue, hide/restore content, suspend (≤ 30 days, read-only) users below them, feature stories, moderation history |
 | Verified Contributor | verified badge |
 | Member | everything a normal user does |
@@ -82,7 +87,9 @@ In the Supabase dashboard:
 2. **Authentication → Multi-Factor:** enable TOTP.
 3. **Authentication → URL Configuration:** Site URL = your domain; add `https://YOUR_DOMAIN/auth/callback`
    to Redirect URLs.
-4. **Authentication → SMTP:** configure a real email provider (the built-in sender is rate-limited).
+4. **Authentication → SMTP:** configure a real email provider (Resend, Brevo, Amazon SES…). This is
+   required: the built-in sender only delivers to your project team's own addresses, with a low hourly
+   limit, so nobody else could verify their email and ask to join.
 5. Optional Google login: add the Google client ID/secret under Providers, then set
    `NEXT_PUBLIC_GOOGLE_AUTH=true`.
 
@@ -97,16 +104,24 @@ npm run dev                 # http://localhost:3000
 
 `npm run db:reset` rebuilds the local database from the migrations (wipes local data).
 
-### First Super Admin
+### First Super Admin (the owner)
 
-Sign up, verify your email, turn on 2FA in **Settings → Security**, then in the SQL editor:
+Every new account waits for approval, so the first one has to be made owner from the SQL editor:
 
-```sql
-update profiles set role = 'super_admin' where username = 'your_username';
-```
+1. Sign up on the site with the owner's email and open the verification email.
+2. In the Supabase dashboard, **SQL editor**, run (with your own email):
 
-(The change is recorded in the audit log with actor “system”.) Log out and back in with your 2FA
-code; the **Control Centre** appears in the navigation.
+   ```sql
+   select bootstrap_owner('supporthumindhub@gmail.com');
+   ```
+
+   This makes that account Super Admin and active, adds it to the starter study rooms and writes
+   `owner.bootstrapped` to the audit log. It works only while no Super Admin exists and only from
+   the SQL editor: the website cannot call it.
+3. Log in, turn on 2FA in **Settings → Security**, then log out and back in with your code. The
+   **Control Centre** appears in the navigation, and new sign-ups wait under **Join requests**.
+
+Later owners or admins are assigned from the Control Centre (Users → Change role), which is audited.
 
 ## 2. Deploy
 
@@ -123,10 +138,11 @@ code; the **Control Centre** appears in the navigation.
 ## 3. Testing
 
 ```bash
-npm run test:db                          # 111 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
-                                         #   stories, private chat files, media-URL constraints, visitor access
+npm run test:db                          # 175 database tests (pgTAP): RBAC, 2FA gating, privacy, moderation,
+                                         #   stories, private chat files, media-URL constraints, visitor access,
+                                         #   approval of new accounts
 npm run build && npm start               # in one terminal
-npm run test:e2e                         # 27 end-to-end tests (Playwright: 24 desktop + 3 mobile)
+npm run test:e2e                         # 30 end-to-end tests (Playwright: 27 desktop + 3 mobile)
 ```
 
 Playwright uses its own Chromium (`npx playwright install chromium` once, if it is not installed).
@@ -150,8 +166,10 @@ users). Never point it at production. Test data accumulates; `npm run db:reset` 
 - Security headers: CSP with a per-request nonce, `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Permissions-Policy` (microphone for
   this site only; camera, geolocation, payment, USB off), `Cross-Origin-Opener-Policy`, HSTS on https.
-- Spam protection is per-user rate limits in the database. Before a large public launch add
-  CAPTCHA (Cloudflare Turnstile / hCaptcha) to sign-up and password reset in Supabase Auth settings.
+- Spam protection is owner approval of new accounts plus per-user rate limits in the database.
+  Approval stops spam accounts from posting, not from signing up: before a public launch add CAPTCHA
+  (Cloudflare Turnstile / hCaptcha) to sign-up and password reset in Supabase Auth settings, or bots
+  can fill the Join requests list.
 - Messages are encrypted in transit and at rest by the host but are **not end-to-end encrypted**.
   No database policy or function lets any staff role read them; whoever operates the database
   (the Supabase project owner) technically can.

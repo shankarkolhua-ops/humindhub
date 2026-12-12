@@ -14,11 +14,12 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-12. A feature is marked done only
 
 | Check | Result |
 |---|---|
-| `npm run db:reset` — all 14 migrations from an empty database | applies cleanly |
-| `npm run test:db` — pgTAP | **111 / 111 pass** |
-| `npm run test:e2e` — Playwright, production build | **27 / 27 pass** (24 desktop, 3 Pixel 7) |
+| `npm run db:reset` — all 15 migrations from an empty database | applies cleanly |
+| `npm run test:db` — pgTAP | **175 / 175 pass** (111 + 64 for account approval) |
+| `npm run test:e2e` — Playwright, production build | **30 / 30 pass** (27 desktop, 3 Pixel 7) |
 | Content-Security-Policy | every e2e test also fails on any CSP violation in any page it opens |
 | `next build` | compiles; every route dynamic (per-request CSP nonce) |
+| Deliberate breakage (approval) | dropping the upload rule failed exactly the upload test; letting waiting accounts write, or removing the live unlock, failed the approval browser tests |
 | `next dev` under the CSP | pages hydrate, login works, no violations (manual smoke script) |
 
 ## Phase 1 — Setup and design system
@@ -50,6 +51,30 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-12. A feature is marked done only
 - No sample content anywhere: a fresh database has no people, posts or stories, only the three
   starter study rooms from the original schema (General, Study help, Environment). Home-page figures
   appear only when they are above zero. The website preview was rebuilt from an empty database.
+
+## Owner approval of new accounts (2026-12-12)
+Asked for: people can take part only after the owner allows them. Reading stays open to everyone.
+- ✅ DB New accounts start as `pending` (migration 1300). A waiting or declined account cannot post,
+  comment, like, follow, write stories, start or join chats, create groups, upload files or change its
+  own status. It can edit its profile, save posts, report content and export its data.
+- ✅ DB Waiting and declined accounts are hidden from everyone else. Members-only profiles are hidden
+  from waiting accounts as well as from visitors (`is_approved()`).
+- ✅ DB + E2E Join requests: only Admins and Super Admins with a 2FA session can list, approve or
+  decline; moderators and members cannot. Only verified emails are listed. Declining needs a reason,
+  kept in the audit log and not shown to the person. Approval adds the starter study rooms. Every
+  decision is audited and the person gets an "Account update" notification.
+- ✅ DB Staff decide only on accounts below their own role. Waiting accounts cannot be suspended or
+  banned (they are declined instead).
+- ✅ DB `bootstrap_owner(email)` makes the first Super Admin, once, for a verified email, and only
+  from the SQL editor (the website cannot call it).
+- ✅ E2E A waiting account sees a banner and plain explanations (dialog, reply note, composer card,
+  Write and Messages pages) instead of errors. The database refuses its direct API writes and uploads,
+  and nobody else can look it up.
+- ✅ E2E Approval unlocks the person's open page without a reload (live notification).
+- ✅ E2E The sign-up page says accounts are checked; a declined person sees a neutral notice without
+  the reason.
+- 🟡 Approve and Reject in the Users tab record view (same database functions, tested through Join
+  requests); the count badge on the Join requests tab.
 
 ## Phase 2 — Homepage and 3D interface
 - ✅ E2E Homepage renders for visitors and members (mobile + desktop runs).
@@ -162,21 +187,31 @@ Branch `claude/tender-davinci-vxqrjs`, 2026-12-12. A feature is marked done only
 6. Closed mobile drawer stayed in the tab order; header overflowed at 360 px; 34 px tap targets.
 7. Stored-XSS primitive and tracking pixels via user-supplied media URLs (see migration 1100).
 8. Photos published their GPS position and device details.
+9. Accounts still waiting for approval could see members-only profiles (being signed in counted as
+   being a member). Found while building the approval step; fixed with `is_approved()`.
 
 ## Known gaps and risks (most important first)
-1. No end-to-end encryption for messages (see Phase 7). This is the largest gap against a
+1. **Launch blocker: email.** Supabase's built-in sender only delivers to the project team's own
+   addresses, with a low hourly limit. Until a real email provider (custom SMTP) is set up, other
+   people cannot verify their email, so they never reach the Join requests list.
+2. No end-to-end encryption for messages (see Phase 7). This is the largest gap against a
    privacy-first promise and needs its own design (key management, multi-device, recovery).
-2. Revoked sessions keep working until their access token expires (≤ 1 h).
-3. No CAPTCHA; per-user rate limits only. No MFA recovery codes.
-4. Anonymous story views can be inflated (de-duplication for visitors is per browser session).
-5. Likes and follows are readable by anyone through the API (user IDs, not names). Now that reading
+3. Revoked sessions keep working until their access token expires (≤ 1 h).
+4. No CAPTCHA; per-user rate limits only. No MFA recovery codes.
+5. Anonymous story views can be inflated (de-duplication for visitors is per browser session).
+6. Likes and follows are readable by anyone through the API (user IDs, not names). Now that reading
    is open, consider exposing counts only.
-6. Visitors report harmful content by the Help form (it arrives as a support ticket), not in the
+7. Visitors report harmful content by the Help form (it arrives as a support ticket), not in the
    moderation queue.
-7. Signed chat links are bearer links for an hour.
-8. Storage checks the declared MIME type, not the file's content.
-9. Videos and documents keep their metadata (phone videos can contain GPS).
-10. Realtime delete events reveal deleted message IDs (not content) to conversation members.
-11. Profile pages are client-rendered (weak SEO); post categories are hard-coded.
-12. Every page is rendered per request (cost of the nonce CSP); no CDN caching of HTML.
-13. No background jobs (e.g. purge of deleted media, digest emails), no backups visible in-app.
+8. Signed chat links are bearer links for an hour.
+9. Storage checks the declared MIME type, not the file's content.
+10. Videos and documents keep their metadata (phone videos can contain GPS).
+11. Realtime delete events reveal deleted message IDs (not content) to conversation members.
+12. Profile pages are client-rendered (weak SEO); post categories are hard-coded.
+13. Every page is rendered per request (cost of the nonce CSP); no CDN caching of HTML.
+14. No background jobs (e.g. purge of deleted media, digest emails), no backups visible in-app.
+15. Join requests are in-app only: the owner gets no email when someone signs up (the Control Centre
+    tab shows a count). Approval stops spam accounts from posting, not from signing up: without CAPTCHA,
+    bots can fill the list.
+16. Declined accounts keep their username until the person deletes the account; nothing cleans them
+    up automatically.

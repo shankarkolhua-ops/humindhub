@@ -81,11 +81,11 @@ test('super admin with 2FA: real numbers, report → removal, account actions, a
   await enableTotp(a);
   await a.goto('/admin');
   await expect(a.getByText('Super Admin · 2FA verified')).toBeVisible();
-  await expect(a.getByText('registered members')).toBeVisible();
+  await expect(a.getByText('registered accounts')).toBeVisible();
 
   // Every figure on the overview is the database's own count.
   const db = (q) => Number(sql(q));
-  const hero = a.locator('.cc-hero').getByText('registered members').locator('xpath=preceding-sibling::div[1]');
+  const hero = a.locator('.cc-hero').getByText('registered accounts').locator('xpath=preceding-sibling::div[1]');
   expect(n(await hero.textContent())).toBe(db('select count(*) from profiles'));
   await expect(kpi(a, 'Stories published')).toHaveText(db(`select count(*) from stories where status='published'`).toLocaleString('en'));
   await expect(kpi(a, '2FA enabled')).toHaveText(db(`select count(distinct user_id) from auth.mfa_factors where status='verified'`).toLocaleString('en'));

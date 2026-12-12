@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase, uploadMedia } from '../lib/supabase';
-import { useAuth } from '../lib/auth';
+import { useAuth, canWrite } from '../lib/auth';
 import { KINDS } from '../lib/config';
 import PostCard from './PostCard';
 import { JoinCard } from './JoinPrompt';
@@ -51,7 +51,7 @@ export default function Feed({ kind, notes = false, title, intro }) {
   }
   if (!K) return <div className="empty">Page not found.</div>;
   const shown = (posts || []).filter((p) => (!cat || p.category === cat) && (!q || `${p.title} ${p.body} ${p.area || ''} ${p.media_name || ''}`.toLowerCase().includes(q.toLowerCase())));
-  const canPost = profile?.status === 'active';
+  const canPost = canWrite(profile);
   return (
     <>
       <h1>{title || K.name}</h1>
@@ -71,8 +71,7 @@ export default function Feed({ kind, notes = false, title, intro }) {
             <button className="pri" disabled={busy}>{busy ? 'Publishing…' : 'Publish'}</button>
           </form>
         </details>
-      ) : profile ? <div className="banner warn">Your account can’t post right now.</div>
-        : !user && !loading && <JoinCard compact title={notes ? 'Share your notes' : kind === 'env' ? 'Report a problem near you' : 'Post a question or resource'} text="Reading is open to everyone. Join free or log in to post." />}
+      ) : (profile || (!user && !loading)) && <JoinCard compact action={notes ? 'share notes' : kind === 'env' ? 'report problems' : 'post'} title={notes ? 'Share your notes' : kind === 'env' ? 'Report a problem near you' : 'Post a question or resource'} text="Reading is open to everyone. Join free or log in to post." />}
       <div className="row"><input placeholder="Filter this page…" aria-label="Filter posts" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 2, minWidth: 200 }} />
         {!notes && <select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Filter by category" style={{ flex: 1, minWidth: 160 }}><option value="">All categories</option>{K.cats.map((c) => <option key={c}>{c}</option>)}</select>}</div>
       {err && !formOpen && <div className="err">{err}</div>}

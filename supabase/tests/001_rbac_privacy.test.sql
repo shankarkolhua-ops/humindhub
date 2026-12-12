@@ -12,7 +12,7 @@ begin
   insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_user_meta_data, created_at, updated_at)
   values (v, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', p_name || '@test.local', now(),
           jsonb_build_object('username', p_name, 'name', initcap(p_name)), now(), now());
-  update public.profiles set role = p_role where id = v;
+  update public.profiles set role = p_role, status = 'active' where id = v;   -- approved members (see 002 for approval)
   return v;
 end $$;
 create function tests.as_user(p_id uuid, p_aal text default 'aal1') returns void language plpgsql as $$

@@ -263,6 +263,8 @@ main.wide { max-width: 1180px }
 .join-card.compact h3 { margin: 0; font-size: 1rem }
 .join-card.compact p { margin: 0; flex: 1 1 220px }
 .join-card.compact .row { margin-top: 0 }
+.join-card.compact > div:first-child { flex: 1 1 260px }
+.join-card.compact > div:first-child h3 { margin: 0 0 2px }
 .join-line { margin: 10px 0 0 }
 .modal.join h3 { margin-top: 0 }
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '../../../lib/supabase';
-import { useAuth, ROLES } from '../../../lib/auth';
+import { useAuth, ROLES, canWrite } from '../../../lib/auth';
 import { CARD_COLS } from '../../../lib/stories';
 import { fmtDate } from '../../../lib/config';
 import Avatar from '../../../components/Avatar';
@@ -48,12 +48,12 @@ export default function Profile() {
   useEffect(() => { if (!loading) load(); }, [load, loading]);
 
   async function follow() {
-    if (!user) return ask('follow people');
+    if (!canWrite(me) && !following) return ask('follow people');
     const q = following ? supabase.from('follows').delete().match({ follower_id: user.id, following_id: p.id }) : supabase.from('follows').insert({ follower_id: user.id, following_id: p.id });
     const { error } = await q; if (error) setErr(error.message); else load();
   }
   async function message() {
-    if (!user) return ask('send messages');
+    if (!canWrite(me)) return ask('send messages');
     const { data, error } = await supabase.rpc('start_dm', { other: p.id });
     if (error) setErr(error.message); else router.push('/chat?c=' + data);
   }

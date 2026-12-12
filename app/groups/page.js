@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../lib/auth';
+import { useAuth, canWrite } from '../../lib/auth';
 import { useJoinPrompt } from '../../components/JoinPrompt';
 
 export default function Groups() {
@@ -40,8 +40,8 @@ export default function Groups() {
   return (
     <>
       <div className="row between"><div><h1 style={{ marginBottom: 0 }}>Study Groups</h1><p className="muted">Revise, plan and solve problems together. Group messages are visible to members only.</p></div>
-        {profile?.status === 'active' ? <button className="pri" onClick={() => setCreating(!creating)}>{creating ? 'Close' : 'Create a group'}</button>
-          : !user && !loading && <button className="pri" onClick={() => ask('create a study group')}>Create a group</button>}</div>
+        {canWrite(profile) ? <button className="pri" onClick={() => setCreating(!creating)}>{creating ? 'Close' : 'Create a group'}</button>
+          : (profile || (!user && !loading)) && <button className="pri" onClick={() => ask('create a study group')}>Create a group</button>}</div>
       {creating && (
         <form className="box" onSubmit={create}>
           <label htmlFor="gn">Group name</label><input id="gn" name="name" maxLength={60} required placeholder="e.g. Class 12 Physics revision" />
@@ -63,7 +63,7 @@ export default function Groups() {
             <div className="small">{g.members} member{g.members === 1 ? '' : 's'}</div>
             <div className="row" style={{ marginTop: 8 }}>
               {g.is_member ? <><Link className="btn pri" href={`/chat?c=${g.id}`}>Open</Link>{!g.is_owner && <button className="ghost" onClick={() => act('leave_group', { p_group: g.id })}>Leave</button>}</>
-                : <button className="pri" onClick={() => (user ? act('join_group', { p_group: g.id }) : ask('join study groups'))}>Join</button>}
+                : <button className="pri" onClick={() => (canWrite(profile) ? act('join_group', { p_group: g.id }) : ask('join study groups'))}>Join</button>}
               {g.is_owner && <button onClick={() => setAdding(adding === g.id ? null : g.id)}>Add member</button>}
             </div>
             {adding === g.id && <form className="row" onSubmit={(e) => addMember(e, g.id)}><input name="u" placeholder="username" aria-label="Username to add" style={{ flex: 1 }} /><button>Add</button></form>}

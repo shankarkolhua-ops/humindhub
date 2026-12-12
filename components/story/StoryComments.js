@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '../../lib/supabase';
-import { useAuth } from '../../lib/auth';
+import { useAuth, canWrite } from '../../lib/auth';
 import { ago } from '../../lib/config';
 import Avatar from '../Avatar';
 import ReportDialog from '../ReportDialog';
@@ -43,7 +43,7 @@ export default function StoryComments({ storyId, authorId, allow }) {
         {c.hidden && <span className="tag dg">Hidden by moderators</span>}</div>
       <p style={{ whiteSpace: 'pre-wrap', margin: '4px 0 2px 34px' }}>{c.body}</p>
       <div className="row small" style={{ marginLeft: 30 }}>
-        {user && allow && !isReply && <button className="ghost small" onClick={() => setReply(c)}>Reply</button>}
+        {canWrite(profile) && allow && !isReply && <button className="ghost small" onClick={() => setReply(c)}>Reply</button>}
         {user && c.user_id === user.id && <button className="ghost small" onClick={() => del(c)}>Delete</button>}
         {user && c.user_id !== user.id && <button className="ghost small" onClick={() => setReport(c.id)}>Report</button>}
         {can('content.moderate') && c.user_id !== user?.id && !c.hidden && <button className="ghost small dg" onClick={() => hide(c)}>Hide</button>}
@@ -53,14 +53,14 @@ export default function StoryComments({ storyId, authorId, allow }) {
   return (
     <section aria-labelledby="comments" style={{ marginTop: 24 }}>
       <h2 id="comments">Responses {rows ? `(${rows.length})` : ''}</h2>
-      {!allow ? <p className="small">The author has turned off responses.</p> : user ? (
-        profile?.status === 'active' ? (
+      {!allow ? <p className="small">The author has turned off responses.</p> : (
+        canWrite(profile) ? (
           <form onSubmit={send}>
             {reply && <div className="small">Replying to {reply.profiles?.name} · <button type="button" className="ghost small" onClick={() => setReply(null)}>cancel</button></div>}
             <textarea rows={3} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Share a thoughtful response…" aria-label="Your response" />
             <button className="pri" disabled={busy || !text.trim()}>{busy ? 'Posting…' : 'Respond'}</button>
-          </form>) : <p className="small">Your account can’t post responses right now.</p>
-      ) : <JoinLine what="respond" />}
+          </form>) : (profile || !user) && <JoinLine what="respond" />
+      )}
       {err && <div className="err">{err}</div>}
       {rows === null ? <p className="small">Loading…</p> : top.map((c) => <div key={c.id}><C c={c} />{replies(c.id).map((r) => <C key={r.id} c={r} isReply />)}</div>)}
       {report && user && <ReportDialog type="story_comment" id={report} userId={user.id} onClose={() => setReport(null)} />}
