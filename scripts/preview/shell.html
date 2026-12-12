@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<!--CSP--><meta name="viewport" content="width=device-width, initial-scale=1">
+<!--HEAD-->
+<style>
+/* VOICE  the product itself: the real HumindHub pages, untouched, with a small preview control
+   IDEA   the website as a visitor finds it on launch day: open to read, empty until members post, nothing invented
+   PICTURE the app's own landing page and its 3D globe, running
+   COLOUR and TYPE the app's design tokens and system sans; the controls borrow them
+   LAYOUT the app's own layout; one floating pill and panel, out of the way, above the phone tab bar */
+/*APP_CSS*/
+.pv-pill{position:fixed;right:16px;bottom:16px;z-index:70;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;border-radius:999px;background:var(--sf-solid);color:var(--tx);border:1px solid var(--bd2);box-shadow:var(--glow);font:600 14px/1.2 var(--sans)}
+.pv-pill i{width:9px;height:9px;border-radius:50%;background:var(--warn);flex:none}
+.pv-panel{position:fixed;right:16px;bottom:72px;z-index:70;width:min(380px,calc(100vw - 32px));max-height:min(76vh,620px);overflow:auto;background:var(--sf-solid);color:var(--tx);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--glow);padding:16px 18px 18px}
+.pv-panel[hidden]{display:none}
+.pv-panel h2{font-size:1.05rem;margin:0 44px 6px 0}
+.pv-panel p{font-size:.92rem;color:var(--mt);margin:0 0 12px}
+.pv-panel p b{color:var(--tx)}
+.pv-lbl{display:block;font-size:.85rem;font-weight:600;margin:0 0 6px}
+.pv-panel select{width:100%;min-height:44px;font-size:16px}
+.pv-x{position:absolute;top:10px;right:10px;width:36px;height:36px;padding:0;border-radius:50%}
+.pv-toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);z-index:80;width:max-content;max-width:min(92vw,460px);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:.92rem;line-height:1.4;box-shadow:var(--glow);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.pv-toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:960px){
+  .pv-pill{bottom:calc(76px + env(safe-area-inset-bottom));right:12px;min-height:40px;padding:6px 12px}
+  .pv-panel{bottom:calc(126px + env(safe-area-inset-bottom));right:12px;width:calc(100vw - 24px)}
+  .pv-toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+  .pv-bare .pv-pill{bottom:16px}.pv-bare .pv-panel{bottom:66px}.pv-bare .pv-toast{bottom:24px}
+}
+@media (prefers-reduced-motion:reduce){.pv-toast{transition:none}}
+</style>
+</head>
+<body>
+<div id="pv-root"></div>
+<button type="button" class="pv-pill" id="pv-pill" aria-expanded="true" aria-controls="pv-panel"><i aria-hidden="true"></i>Preview · not live</button>
+<section class="pv-panel" id="pv-panel" aria-labelledby="pv-h">
+  <button type="button" class="pv-x" id="pv-x" aria-label="Close the preview panel"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<!--PANEL-->
+  <label class="pv-lbl" for="pv-pages">Go to any page</label>
+  <select id="pv-pages"></select>
+</section>
+<div class="pv-toast" id="pv-toast" role="status" aria-live="polite"></div>
+<!--TEMPLATES-->
+<script>
+{
+const VIEWS = /*VIEWS*/;
+const MSG = /*MSG*/;
+const GROUPS = [['read', 'Read: open to everyone'], ['cats', 'Stories by category'], ['account', 'Members only: shows a join card'],
+  ['info', 'Information'], ['auth', 'Log in and join']];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const root = document.getElementById('pv-root');
+const pill = document.getElementById('pv-pill');
+const panel = document.getElementById('pv-panel');
+const sel = document.getElementById('pv-pages');
+const toastEl = document.getElementById('pv-toast');
+let current = null;
+let stops = [];
+let toastTimer = 0;
+
+sel.innerHTML = GROUPS.map(([p, l]) => `<optgroup label="${esc(l)}">` + Object.entries(VIEWS).filter(([, v]) => v.g === p)
+  .map(([id, v]) => `<option value="${esc(id)}">${esc(v.t)}</option>`).join('') + '</optgroup>').join('');
+
+const toast = (k) => {
+  toastEl.textContent = MSG[k] || k;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2800);
+};
+const go = (id) => { if (location.hash === '#' + id) show(id); else location.hash = id; };
+const setPanel = (open) => {
+  panel.hidden = !open;
+  pill.setAttribute('aria-expanded', String(open));
+  try { localStorage.setItem('hh-preview-panel', open ? '1' : '0'); } catch (e) { /* storage unavailable */ }
+};
+const drawer = (open) => {
+  const d = root.querySelector('.drawer');
+  if (!d) return;
+  d.classList.toggle('open', open);
+  const menu = root.querySelector('[aria-label="Open menu"]');
+  if (menu) menu.setAttribute('aria-expanded', String(open));
+  if (open) root.querySelector('[aria-label="Close menu"]')?.focus();
+  else if (d.contains(document.activeElement)) menu?.focus();
+};
+// The app's theme button: its label and icon follow the theme, which the viewer may also set on <html>.
+const SUN = 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4';
+const MOON = 'M21 13A9 9 0 1111 3a7 7 0 0010 10z';
+const syncTheme = () => {
+  const dark = document.documentElement.dataset.theme !== 'light';
+  for (const b of root.querySelectorAll('[aria-label^="Switch to"]')) {
+    b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    b.querySelector('svg path')?.setAttribute('d', dark ? SUN : MOON);
+  }
+};
+const theme = () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'light' ? 'dark' : 'light';
+};
+const themeWatch = new MutationObserver(syncTheme);
+themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function show(id) {
+  if (!VIEWS[id]) id = 'home';
+  joinEl = null; joinOpener = null;
+  for (const f of stops) f();
+  stops = [];
+  const page = document.getElementById('v-' + id).content.cloneNode(true);
+  if (VIEWS[id].f === undefined) root.replaceChildren(page);
+  else { // the app's frame for this page, with the page's own content in its <main>
+    const frame = document.getElementById('f-' + VIEWS[id].f).content.cloneNode(true);
+    frame.querySelector('main').append(page);
+    root.replaceChildren(frame);
+  }
+  current = id;
+  document.title = VIEWS[id].t + ' · HumindHub preview';
+  document.body.classList.toggle('pv-bare', !!root.querySelector('.bare'));
+  sel.value = id;
+  window.scrollTo(0, 0);
+  for (const cv of root.querySelectorAll('.globe-wrap canvas')) stops.push(globe(cv));
+  const bar = root.querySelector('.progress-bar[role="progressbar"]');
+  if (bar) stops.push(progress(bar));
+  syncTheme();
+}
+
+// A story's reading-progress bar, computed as the app's ReadTracker does (nothing is recorded here).
+function progress(bar) {
+  let t = 0;
+  const update = () => {
+    const art = root.querySelector('.prose');
+    if (!art) return;
+    const r = art.getBoundingClientRect();
+    const p = Math.max(0, Math.min(100, Math.round(((innerHeight - r.top) / (r.height || 1)) * 100)));
+    bar.style.width = p + '%';
+    bar.setAttribute('aria-valuenow', String(p));
+  };
+  const onScroll = () => { if (!t) t = setTimeout(() => { t = 0; update(); }, 150); };
+  addEventListener('scroll', onScroll, { passive: true });
+  update();
+  return () => { removeEventListener('scroll', onScroll); clearTimeout(t); };
+}
+
+// The app's decorative 3D globe (components/Globe.js), same algorithm and colours.
+function globe(cv) {
+  const ctx = cv.getContext('2d');
+  if (!ctx) return () => {};
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const N = Math.max(40, Math.min(Number(cv.dataset.points) || 420, 900));
+  const lit = Number(cv.dataset.lit) || 0;
+  const speed = Number(cv.dataset.speed) || 1;
+  const pts = [];
+  const ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = ga * i;
+    pts.push([Math.cos(t) * r, y, Math.sin(t) * r]);
+  }
+  const litSet = new Set();
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  while (litSet.size < Math.min(lit, N)) litSet.add(Math.floor(rnd() * N));
+  const links = [];
+  for (let i = 0; i < N; i += 2) {
+    let best = [-1, -1], bd = [9, 9];
+    for (let j = 0; j < N; j++) {
+      if (j === i) continue;
+      const d = (pts[i][0] - pts[j][0]) ** 2 + (pts[i][1] - pts[j][1]) ** 2 + (pts[i][2] - pts[j][2]) ** 2;
+      if (d < bd[0]) { bd = [d, bd[0]]; best = [j, best[0]]; } else if (d < bd[1]) { bd[1] = d; best[1] = j; }
+    }
+    links.push([i, best[0]], [i, best[1]]);
+  }
+  let colors = {};
+  const readColors = () => {
+    const s = getComputedStyle(document.documentElement);
+    colors = { a: s.getPropertyValue('--ac').trim() || '#34d399', v: s.getPropertyValue('--vi').trim() || '#a78bfa', c: s.getPropertyValue('--cy').trim() || '#38bdf8' };
+  };
+  readColors();
+  const mo = new MutationObserver(() => { readColors(); if (reduce) draw(angle); });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  let w = 0, h = 0, raf = 0, visible = true, angle = 0.6, last = 0;
+  const tilt = 0.38;
+  const proj = new Array(N);
+  const resize = () => {
+    const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = r.width; h = r.height; cv.width = w * dpr; cv.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  function draw(a) {
+    ctx.clearRect(0, 0, w, h);
+    const R = Math.min(w, h) * 0.42, cx = w / 2, cy = h / 2, cosA = Math.cos(a), sinA = Math.sin(a), cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+    for (let i = 0; i < N; i++) {
+      const [x, y, z] = pts[i];
+      const x1 = x * cosA + z * sinA, z1 = -x * sinA + z * cosA;
+      const y2 = y * cosT - z1 * sinT, z2 = y * sinT + z1 * cosT;
+      const p = 2.6 / (2.6 - z2);
+      proj[i] = [cx + x1 * R * p, cy + y2 * R * p, z2];
+    }
+    ctx.lineWidth = 0.7;
+    for (const [i, j] of links) {
+      if (j < 0) continue;
+      const A = proj[i], B = proj[j], depth = (A[2] + B[2]) / 2;
+      ctx.globalAlpha = Math.max(0, 0.06 + depth * 0.22);
+      ctx.strokeStyle = colors.c; ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
+    }
+    for (let i = 0; i < N; i++) {
+      const [px, py, z] = proj[i], on = litSet.has(i);
+      ctx.globalAlpha = Math.max(0.08, 0.35 + z * 0.65);
+      ctx.fillStyle = on ? colors.a : colors.v;
+      ctx.beginPath(); ctx.arc(px, py, (on ? 2.6 : 1.4) * (1 + z * 0.35), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  const loop = (t) => {
+    if (!visible) { raf = 0; return; }
+    const dt = last ? Math.min(t - last, 50) : 16;
+    last = t; angle += dt * 0.00012 * speed; draw(angle);
+    raf = requestAnimationFrame(loop);
+  };
+  const start = () => { if (!raf && !reduce) { last = 0; raf = requestAnimationFrame(loop); } };
+  resize();
+  const ro = new ResizeObserver(() => { resize(); draw(angle); });
+  ro.observe(cv);
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting && !document.hidden; if (visible) start(); });
+  io.observe(cv);
+  const onVis = () => { visible = !document.hidden; if (visible) start(); };
+  document.addEventListener('visibilitychange', onVis);
+  draw(angle); start();
+  return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); mo.disconnect(); document.removeEventListener('visibilitychange', onVis); };
+}
+
+let joinEl = null, joinOpener = null;
+function closeJoin() {
+  if (!joinEl) return;
+  joinEl.remove(); joinEl = null;
+  if (joinOpener && joinOpener.isConnected) joinOpener.focus();
+}
+function openJoin(btn) {
+  closeJoin();
+  joinOpener = btn;
+  joinEl = document.getElementById('pv-join').content.firstElementChild.cloneNode(true);
+  joinEl.querySelector('#join-title').textContent = btn.dataset.join;
+  root.append(joinEl);
+  joinEl.querySelector('a, button').focus();
+}
+root.addEventListener('keydown', (e) => {
+  if (!joinEl || !joinEl.contains(e.target)) return;
+  if (e.key === 'Escape') { e.stopPropagation(); closeJoin(); return; }
+  if (e.key !== 'Tab') return;
+  const items = [...joinEl.querySelectorAll('a, button')], first = items[0], last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+});
+root.addEventListener('click', (e) => {
+  if (joinEl && joinEl.contains(e.target)) {
+    const a = e.target.closest('a[href^="#"]');
+    if (a) { e.preventDefault(); joinOpener = null; closeJoin(); go(a.getAttribute('href').slice(1)); return; }
+    if (e.target === joinEl || e.target.closest('button')) { e.preventDefault(); closeJoin(); }
+    return;
+  }
+  if (e.target.closest('.drawer-bg')) { drawer(false); return; }
+  const a = e.target.closest('a[href]');
+  if (a) {
+    if (a.dataset.toast) { e.preventDefault(); toast(a.dataset.toast); return; }
+    const href = a.getAttribute('href');
+    if (!href.startsWith('#')) return;
+    const id = href.slice(1);
+    if (VIEWS[id]) { drawer(false); if (id === current) { e.preventDefault(); show(id); } return; }
+    e.preventDefault();
+    const el = id ? root.querySelector('#' + CSS.escape(id)) : null;
+    if (el) { el.scrollIntoView(); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
+    return;
+  }
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.join) { e.preventDefault(); openJoin(b); return; }
+  if (b.dataset.go) { e.preventDefault(); go(b.dataset.go); return; }
+  if (b.hasAttribute('data-noop')) { e.preventDefault(); return; } // the tab that is already showing
+  const l = b.getAttribute('aria-label') || '';
+  if (l === 'Open menu') { drawer(true); return; }
+  if (l === 'Close menu') { drawer(false); return; }
+  if (/^Switch to (light|dark) mode$/.test(l)) { theme(); return; }
+  if (b.type === 'submit' && b.form) return;
+  e.preventDefault();
+  toast('button');
+});
+root.addEventListener('submit', (e) => { e.preventDefault(); toast(e.target.querySelector('input[type="search"]') ? 'search' : 'form'); });
+// The app enables a form's send button once something is typed; do the same so the preview can say why nothing was sent.
+let searchTimer = 0;
+root.addEventListener('input', (e) => {
+  const f = e.target.closest('form');
+  if (f) for (const b of f.querySelectorAll('button[disabled]')) if (b.type === 'submit') b.disabled = false;
+  // Live search boxes (Explore, people pickers) search as you type in the app: say why nothing appears.
+  if (!f && e.target.matches('input[type="search"]')) { clearTimeout(searchTimer); searchTimer = setTimeout(() => toast('search'), 500); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  drawer(false);
+  if (!panel.hidden && panel.contains(document.activeElement)) { setPanel(false); pill.focus(); }
+});
+pill.addEventListener('click', () => setPanel(panel.hidden));
+document.getElementById('pv-x').addEventListener('click', () => { setPanel(false); pill.focus(); });
+sel.addEventListener('change', () => go(sel.value));
+addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+let open = true;
+try { open = localStorage.getItem('hh-preview-panel') !== '0'; } catch (e) { /* storage unavailable */ }
+setPanel(open);
+show(location.hash.slice(1) || 'home');
+}
+</script>
+</body>
+</html>

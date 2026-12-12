@@ -177,6 +177,11 @@ Asked for: people can take part only after the owner allows them. Reading stays 
 - ✅ pgTAP + Playwright suites, `npm run test:db` / `npm run test:e2e`, CSP guard on every e2e test.
 - 🟡 Deployment to Vercel + hosted Supabase documented in the README; not performed from here (needs
   your accounts). No CI workflow yet.
+- ✅ GitHub Pages static preview in `docs/` (built by `scripts/preview`). `npm run preview:check` opens
+  all 34 pages at three sizes served under `/humindhub/` like GitHub Pages: no errors or blocked
+  requests, the join dialog works, forms send nothing, no test data or keys. Changing the page's script
+  (its hash no longer matches the security policy) or linking a file from the site root makes it fail.
+  This is a preview only; the working app needs a server host (see README, section 2b).
 
 ## Bugs found by the tests and fixed
 1. Moderation report queue failed on every call (ambiguous column) → staff could not see reports.

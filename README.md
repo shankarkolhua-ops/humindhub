@@ -135,6 +135,41 @@ Later owners or admins are assigned from the Control Centre (Users → Change ro
    Supabase URL ever changes (e.g. a custom domain), existing avatars, covers and attachments stop
    rendering until those columns are rewritten to the new host.
 
+## 2b. GitHub Pages: a static preview, not the app
+
+`docs/` holds a static preview of the website for GitHub Pages: every page of the real app as a visitor
+sees it, captured from an empty database, in one self-contained `docs/index.html`. It has no server and
+no database and sends nothing anywhere. Buttons and forms only say that it is a preview.
+
+To publish it: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch:
+`claude/tender-davinci-vxqrjs` (or `main` once this branch is merged), Folder: `/docs` → Save.** It
+appears at https://shankarkolhua-ops.github.io/humindhub/ within a few minutes.
+
+**The working app cannot run on GitHub Pages.** GitHub Pages only serves files. The app needs a server
+for its per-request Content-Security-Policy nonce (`middleware.js`), its security headers
+(`next.config.js`: clickjacking, referrer, permissions, HSTS), the server-rendered story pages
+(search engines read `/stories/[slug]`) and `/api/health`. A static export would lose all of these.
+Deploy the app as in section 2 instead, and keep humindhub.com for the app, not for this preview.
+
+Safety of the public page: a Content-Security-Policy `<meta>` tag allows only the page's own script (by
+its hash), no requests to any server and no form submissions, so a typed password can never leave the
+page. `noindex` keeps the preview out of search results (remove that line in
+`scripts/preview/build.js` to allow it). GitHub Pages cannot send headers, so other sites could frame the
+page; it has no actions, so that is harmless here.
+
+Rebuild it after changing the app (local stack, empty database; this also rebuilds the owner's copy in
+`scripts/preview/out/`, which is not committed):
+
+```bash
+npm run build && npm start   # in one terminal
+npm run db:reset             # the capture refuses a database that holds any content
+npm run preview:capture && npm run preview:build && npm run preview:check
+```
+
+`preview:check` opens every page at three screen sizes, the public copy served under `/humindhub/`
+as GitHub Pages does, and fails on any error, blocked or failed request, sideways scrolling, broken
+link, form that sends something, or test data, key or local address in the output.
+
 ## 3. Testing
 
 ```bash

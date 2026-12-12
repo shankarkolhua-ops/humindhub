@@ -5,3 +5,8 @@ supabase/.temp
 supabase/.branches
 test-results
 playwright-report
+
+# Static preview builder output (docs/index.html is the committed public copy)
+scripts/preview/raw
+scripts/preview/out
+scripts/preview/shots
